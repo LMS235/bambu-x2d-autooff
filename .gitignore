@@ -1,0 +1,11 @@
+# Zugangsdaten – niemals committen / never commit credentials
+config.ini
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Ausgaben des Testscripts / test script output
+bambu_raw.jsonl
+bambu_report.txt

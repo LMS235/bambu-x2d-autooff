@@ -1,0 +1,1230 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Florian Lamml
+#
+# This program is free software; you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation; either version 2 of the License, or (at your option) any later version.
+# This program is distributed WITHOUT ANY WARRANTY. See the LICENSE file for details.
+"""
+Bambu Lab X2D überwachen und nach Druckende eine Tasmota-WLAN-Steckdose
+(z. B. Delock 11826) ausschalten.
+
+Grundsatz: IM ZWEIFEL NICHT ABSCHALTEN.
+Geschaltet wird nur, wenn ALLE Prüfungen eindeutig "Ruhe" melden:
+  - Ein Druck wurde beobachtet und der Drucker meldet FINISH
+  - Keine Firmware-Aktualisierung (upgrade_state in der Whitelist)
+  - Kein Dateiupload zum Drucker (upload.status = idle)
+  - Keine Sonderaktion (Kalibrierung o.ä.; stg_cur = Leerlauf)
+  - Kein AMS-Trocknungsvorgang
+  - Keine Heizung aktiv (Solltemperatur aller Düsen und des Betts = 0)
+  - Alle Düsen unter cooldown_temp
+  - Dieser Ruhezustand besteht ununterbrochen seit delay_min Minuten
+  - Unmittelbar vor dem Schalten wird ein frischer Gesamtstatus angefordert
+    und alles noch einmal geprüft
+Fehlt ein Wert oder hat er einen unbekannten Inhalt, wird NICHT geschaltet.
+
+Im Testmodus (dry_run = true) wird nur geloggt, NICHT geschaltet.
+
+Konfiguration: config.ini im selben Ordner (siehe config.ini.example).
+Start:         ./venv/bin/python x2d-autooff.py
+"""
+
+import configparser
+import json
+import os
+import ssl
+import sys
+import threading
+import time
+from pathlib import Path
+
+import paho.mqtt.client as mqtt
+import requests
+
+BASE_DIR = Path(__file__).resolve().parent
+CONFIG_FILE = BASE_DIR / "config.ini"
+
+IDLE_STAGES = {0, 255, -1}          # stg_cur-Werte, die "keine Sonderaktion" bedeuten
+
+# Bedeutung von stg_cur – aus der Community (ha-bambulab) übernommen; unbekannte Nummern als Zahl
+STAGES = {
+    1: "Bett nivellieren",
+    2: "Bett aufheizen",
+    3: "Vibrationskompensation",
+    4: "Filament wechseln",
+    5: "Pause (M400)",
+    6: "Pause: Filament leer",
+    7: "Düse aufheizen",
+    8: "Extrusion kalibrieren",
+    9: "Bettoberfläche scannen",
+    10: "Erste Schicht prüfen",
+    11: "Druckplatte erkennen",
+    12: "Lidar kalibrieren",
+    13: "Achsen referenzieren",
+    14: "Düse reinigen",
+    15: "Extrudertemperatur prüfen",
+    16: "Pause durch Benutzer",
+    17: "Pause: Abdeckung",
+    19: "Fluss kalibrieren",
+    20: "Pause: Düsentemperatur",
+    21: "Pause: Betttemperatur",
+    22: "Filament entladen",
+    23: "Pause: Schrittverlust",
+    24: "Filament laden",
+    25: "Motorgeräusch kalibrieren",
+    26: "Pause: AMS getrennt",
+    27: "Pause: Lüfter Hotend",
+    28: "Pause: Kammertemperatur",
+    29: "Kammer abkühlen",
+    30: "Pause durch G-Code",
+    32: "Pause: Filament an Düse",
+    33: "Pause: Schneider",
+    34: "Pause: Fehler erste Schicht",
+    35: "Pause: Düse verstopft",
+}
+
+STAGES_EN = {
+    1: "Auto bed leveling",
+    2: "Heatbed preheating",
+    3: "Vibration compensation",
+    4: "Changing filament",
+    5: "M400 pause",
+    6: "Paused: filament runout",
+    7: "Heating hotend",
+    8: "Calibrating extrusion",
+    9: "Scanning bed surface",
+    10: "Inspecting first layer",
+    11: "Identifying build plate",
+    12: "Calibrating micro lidar",
+    13: "Homing toolhead",
+    14: "Cleaning nozzle tip",
+    15: "Checking extruder temperature",
+    16: "Paused by user",
+    17: "Paused: front cover",
+    19: "Calibrating extrusion flow",
+    20: "Paused: nozzle temperature malfunction",
+    21: "Paused: heatbed temperature malfunction",
+    22: "Unloading filament",
+    23: "Paused: skipped step",
+    24: "Loading filament",
+    25: "Calibrating motor noise",
+    26: "Paused: AMS lost",
+    27: "Paused: heatbreak fan speed low",
+    28: "Paused: chamber temperature control error",
+    29: "Cooling chamber",
+    30: "Paused by G-code",
+    32: "Paused: filament on nozzle",
+    33: "Paused: cutter error",
+    34: "Paused: first layer error",
+    35: "Paused: nozzle clog",
+}
+
+
+def stage_name(stg, lang="de"):
+    table = STAGES_EN if lang == "en" else STAGES
+    if stg is None:
+        return None
+    return table.get(stg) or (("Stage " if lang == "en" else "Stufe ") + str(stg))
+
+
+# Texte für Webinterface und Pushover (das Log bleibt deutsch)
+MSG = {
+    # Gründe, warum nicht abgeschaltet wird
+    "fw_unknown":     {"de": "Firmware-Status unbekannt", "en": "firmware status unknown"},
+    "fw_busy":        {"de": "Firmware-Aktualisierung aktiv/unklar ({st})", "en": "firmware update active/unclear ({st})"},
+    "upload_unknown": {"de": "Upload-Status unbekannt", "en": "upload status unknown"},
+    "upload_busy":    {"de": "Dateiupload läuft ({st})", "en": "file upload in progress ({st})"},
+    "stage_unknown":  {"de": "Druckerstufe unbekannt", "en": "printer stage unknown"},
+    "stage_busy":     {"de": "Sonderaktion läuft ({stage})", "en": "special action running ({stage})"},
+    "ams_drying":     {"de": "AMS trocknet", "en": "AMS is drying"},
+    "nozzle_heat":    {"de": "Düsenheizung aktiv (Soll {t} °C)", "en": "nozzle heater active (target {t} °C)"},
+    "bed_unknown":    {"de": "Bett-Solltemperatur unbekannt", "en": "bed target temperature unknown"},
+    "bed_heat":       {"de": "Bettheizung aktiv (Soll {t} °C)", "en": "bed heater active (target {t} °C)"},
+    "nozzle_unknown": {"de": "Düsentemperatur unbekannt", "en": "nozzle temperature unknown"},
+    "nozzles_warm":   {"de": "Düsen noch warm (links {l} °C, rechts {r} °C)", "en": "nozzles still warm (left {l} °C, right {r} °C)"},
+    "nozzle_warm":    {"de": "Düse noch warm ({t} °C)", "en": "nozzle still warm ({t} °C)"},
+    "printer_active": {"de": "Drucker ist aktiv ({st})", "en": "printer is active ({st})"},
+    "plug_not_on":    {"de": "Steckdose ist nicht an", "en": "plug is not on"},
+    "printer_unreach":{"de": "Drucker nicht erreichbar", "en": "printer not reachable"},
+    "status":         {"de": "Status {st}", "en": "status {st}"},
+    # Automatik
+    "auto_pending":   {"de": "Prüfe gemerkte Überwachung von '{job}' …", "en": "checking remembered watch of '{job}' …"},
+    "auto_none":      {"de": "Kein Druck überwacht – schaltet nicht automatisch ab.", "en": "No print watched – will not switch off automatically."},
+    "auto_quiet":     {"de": "Alles ruhig – schaltet in ca. {min} min ab.", "en": "All quiet – switching off in about {min} min."},
+    "auto_waiting":   {"de": "Wartet: {reasons}", "en": "Waiting: {reasons}"},
+    "auto_watching":  {"de": "Druck '{job}' wird überwacht.", "en": "Watching print '{job}'."},
+    # Schalten über das Webinterface
+    "sw_on_ok":       {"de": "Steckdose eingeschaltet. Der Drucker startet, das dauert etwa 1–2 Minuten.",
+                       "en": "Plug switched on. The printer is starting, this takes about 1–2 minutes."},
+    "sw_plug_err":    {"de": "Steckdose nicht erreichbar: {e}", "en": "Plug not reachable: {e}"},
+    "sw_already_off": {"de": "Steckdose ist bereits aus.", "en": "Plug is already off."},
+    "sw_unreach":     {"de": "Drucker nicht erreichbar (startet evtl. gerade). Sicherheitshalber wird nicht ausgeschaltet.",
+                       "en": "Printer not reachable (maybe still starting). Not switching off to be safe."},
+    "sw_no_fresh":    {"de": "Keine frische Antwort vom Drucker – nicht ausgeschaltet.", "en": "No fresh answer from the printer – not switched off."},
+    "sw_refused":     {"de": "Nicht ausgeschaltet: {reasons}", "en": "Not switched off: {reasons}"},
+    "sw_dry":         {"de": "Testmodus: Alle Prüfungen bestanden, es wurde aber nicht geschaltet.",
+                       "en": "Dry run: all checks passed, but nothing was switched."},
+    "sw_error":       {"de": "Fehler beim Schalten: {e}", "en": "Error while switching: {e}"},
+    "sw_off_ok":      {"de": "Drucker ausgeschaltet.", "en": "Printer switched off."},
+    # Pushover
+    "po_finish_t":    {"de": "X2D: Druck fertig", "en": "X2D: print finished"},
+    "po_finish":      {"de": "'{job}' ist fertig. Die Steckdose schaltet nach dem Abkühlen und {min} min Ruhe ab.",
+                       "en": "'{job}' is finished. The plug switches off after cooling down and {min} min of quiet."},
+    "po_failed_t":    {"de": "X2D: Druck abgebrochen/fehlgeschlagen", "en": "X2D: print cancelled/failed"},
+    "po_failed":      {"de": "'{job}' wurde abgebrochen oder ist fehlgeschlagen.", "en": "'{job}' was cancelled or failed."},
+    "po_failed_on":   {"de": " Die Steckdose bleibt an.", "en": " The plug stays on."},
+    "po_failed_off":  {"de": " Die Steckdose schaltet nach dem Abkühlen ab.", "en": " The plug switches off after cooling down."},
+    "po_pause_t":     {"de": "X2D: Druck pausiert", "en": "X2D: print paused"},
+    "po_pause":       {"de": "'{job}' pausiert: {why}.", "en": "'{job}' paused: {why}."},
+    "po_unknown":     {"de": "unbekannter Grund", "en": "unknown reason"},
+    "po_hms_t":       {"de": "X2D: Fehlermeldung", "en": "X2D: printer error"},
+    "po_hms":         {"de": "'{job}': Drucker meldet HMS_{code}. Details in Bambu Studio oder im Bambu-Wiki.",
+                       "en": "'{job}': printer reports HMS_{code}. Details in Bambu Studio or the Bambu wiki."},
+    "po_delayed_t":   {"de": "X2D: Abschalten verzögert", "en": "X2D: switch-off delayed"},
+    "po_delayed":     {"de": "Druck '{job}' fertig, aber: {reasons}. Steckdose bleibt an, bis wieder alles ruhig ist.",
+                       "en": "Print '{job}' finished, but: {reasons}. The plug stays on until everything is quiet again."},
+    "po_test_t":      {"de": "X2D: Testmodus", "en": "X2D: dry run"},
+    "po_test":        {"de": "Druck '{job}' fertig – Steckdose WÜRDE jetzt ausschalten (Düsen {noz} °C).",
+                       "en": "Print '{job}' finished – the plug WOULD switch off now (nozzles {noz} °C)."},
+    "po_off_t":       {"de": "X2D ausgeschaltet", "en": "X2D switched off"},
+    "po_off":         {"de": "Druck '{job}' fertig. Drucker abgekühlt (Düsen {noz} °C), Steckdose ist jetzt {res}.",
+                       "en": "Print '{job}' finished. Printer cooled down (nozzles {noz} °C), plug is now {res}."},
+    "po_swerr_t":     {"de": "X2D: Abschalten fehlgeschlagen", "en": "X2D: switch-off failed"},
+    "po_swerr":       {"de": "Steckdose konnte nicht geschaltet werden: {e}", "en": "The plug could not be switched: {e}"},
+}
+
+
+def tr(key, lang="de", **kw):
+    m = MSG.get(key, {})
+    text = m.get(lang) or m.get("de") or key
+    return text.format(**kw)
+
+
+def fmt_reason(r, lang="de"):
+    """Ein Grund ist (Schlüssel, Parameter); Stufen werden sprachabhängig benannt."""
+    key, kw = r
+    kw = dict(kw)
+    if "stg" in kw:
+        kw["stage"] = stage_name(kw.pop("stg"), lang)
+    return tr(key, lang, **kw)
+
+
+def fmt_reasons(rs, lang="de"):
+    return "; ".join(fmt_reason(r, lang) for r in rs)
+
+
+
+def log(msg):
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), msg, flush=True)
+
+
+def deep_merge(dst, src):
+    for k, v in src.items():
+        if isinstance(v, dict) and isinstance(dst.get(k), dict):
+            deep_merge(dst[k], v)
+        else:
+            dst[k] = v
+
+
+def split_temp(value):
+    """X2D packt Temperaturen: untere 16 Bit = Ist, obere 16 Bit = Soll.
+    Rückgabe (ist, soll); soll ist None, wenn nicht gepackt."""
+    if isinstance(value, int) and value > 0xFFFF:
+        return value & 0xFFFF, value >> 16
+    return value, None
+
+
+def fan_pct(value):
+    """Bambu meldet Lüfter in Stufen 0–15 -> Prozent (auf 10 gerundet)."""
+    v = to_int(value)
+    return None if v is None else int(round(v / 15 * 10) * 10)
+
+
+def to_int(value, default=None):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+# --------------------------------------------------------------------------
+# Steckdose (Tasmota)
+# --------------------------------------------------------------------------
+class TasmotaPlug:
+    def __init__(self, ip, user, password, timeout=5):
+        self.url = f"http://{ip}/cm"
+        self.auth = {"user": user, "password": password} if password else {}
+        self.timeout = timeout
+
+    def _cmd(self, command):
+        r = requests.get(self.url, params={**self.auth, "cmnd": command},
+                         timeout=self.timeout)
+        r.raise_for_status()
+        data = r.json()
+        if "WARNING" in data:
+            raise RuntimeError(f"Tasmota: {data['WARNING']} (Passwort prüfen)")
+        return data
+
+    def state(self):
+        return self._cmd("Power").get("POWER")
+
+    def on(self):
+        return self._cmd("Power On").get("POWER")
+
+    def off(self):
+        return self._cmd("Power Off").get("POWER")
+
+
+# --------------------------------------------------------------------------
+# Pushover-Benachrichtigung (optional)
+# --------------------------------------------------------------------------
+# Standard-Prioritäten je Ereignis (überschreibbar in config.ini, Abschnitt [pushover])
+#  -2 = gar keine Benachrichtigung, -1 = still, 0 = normal, 1 = hoch (ignoriert Ruhezeiten),
+#   2 = Notfall (wiederholt sich, bis bestätigt)
+DEFAULT_PRIOS = {
+    "prio_finish": -1,        # Druck fertig
+    "prio_off": -1,           # Steckdose ausgeschaltet
+    "prio_delayed": -1,       # Abschalten verzögert (Firmware, AMS trocknet ...)
+    "prio_pause_user": -1,    # selbst pausiert
+    "prio_testmode": -1,      # Testmodus: würde jetzt ausschalten
+    "prio_failed": 0,         # Druck abgebrochen/fehlgeschlagen
+    "prio_pause": 0,          # Pause wegen eines Problems
+    "prio_hms": 0,            # schwere Fehlermeldung des Druckers
+    "prio_switch_error": 0,   # Steckdose konnte nicht geschaltet werden
+}
+
+
+class Pushover:
+    URL = "https://api.pushover.net/1/messages.json"
+
+    def __init__(self, token, user, prios=None):
+        self.token = token
+        self.user = user
+        self.prios = {**DEFAULT_PRIOS, **(prios or {})}
+
+    def send(self, title, message, event):
+        prio = self.prios.get(event, 0)
+        if prio <= -2:
+            return                      # für dieses Ereignis abgeschaltet
+        data = {"token": self.token, "user": self.user,
+                "title": title, "message": message, "priority": prio}
+        if prio == 2:                   # Notfall: Pushover verlangt Wiederholung + Ablauf
+            data.update({"retry": 60, "expire": 3600})
+        try:
+            r = requests.post(self.URL, timeout=30, data=data)
+            if r.status_code != 200:
+                log(f"[Pushover] Fehler {r.status_code}: {r.text}")
+            else:
+                log(f"[Pushover] Nachricht gesendet ({event}, Prio {prio}).")
+        except Exception as e:
+            log(f"[Pushover] nicht erreichbar: {e}")
+
+
+class NoNotify:
+    def send(self, *args, **kwargs):
+        pass
+
+
+# --------------------------------------------------------------------------
+# Drucker (MQTT, nur lesen)
+# --------------------------------------------------------------------------
+class Printer:
+    def __init__(self, ip, serial, access_code):
+        self.ip = ip
+        self.serial = serial
+        self.state = {}
+        self.lock = threading.Lock()
+        self.connected = False
+        self.last_msg = 0.0
+
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                                  client_id=f"x2d-autooff-{int(time.time())}")
+        self.client.username_pw_set("bblp", access_code)
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE      # selbstsigniertes Zertifikat
+        self.client.tls_set_context(ctx)
+        self.client.reconnect_delay_set(min_delay=5, max_delay=120)
+        self.client.on_connect = self._on_connect
+        self.client.on_disconnect = self._on_disconnect
+        self.client.on_message = self._on_message
+
+    def _on_connect(self, client, userdata, flags, rc, props):
+        if rc.is_failure:
+            log(f"[Drucker] Verbindung abgelehnt: {rc}")
+            return
+        log(f"[Drucker] Verbunden mit {self.ip}")
+        self.connected = True
+        client.subscribe(f"device/{self.serial}/report")
+        self.push_all()
+
+    def _on_disconnect(self, client, userdata, flags, rc, props):
+        if self.connected:
+            log(f"[Drucker] Verbindung getrennt ({rc}) – Drucker aus? Versuche erneut ...")
+        self.connected = False
+
+    def _on_message(self, client, userdata, msg):
+        try:
+            data = json.loads(msg.payload)
+        except ValueError:
+            return
+        with self.lock:
+            deep_merge(self.state, data)
+            self.last_msg = time.time()
+
+    def push_all(self):
+        self.client.publish(f"device/{self.serial}/request", json.dumps(
+            {"pushing": {"sequence_id": "1", "command": "pushall"}}))
+
+    def start(self):
+        self.client.connect_async(self.ip, 8883, keepalive=60)
+        self.client.loop_start()
+
+    def snapshot(self):
+        """Liefert alle für die Entscheidung relevanten Werte."""
+        with self.lock:
+            p = self.state.get("print", {})
+            dev = p.get("device", {}) if isinstance(p.get("device"), dict) else {}
+
+            nozzles, nozzle_targets = [], []
+            for e in dev.get("extruder", {}).get("info", []) or []:
+                ist, soll = split_temp(e.get("temp"))
+                if isinstance(ist, (int, float)):
+                    nozzles.append(ist)
+                if soll is not None:
+                    nozzle_targets.append(soll)
+            if not nozzles and isinstance(p.get("nozzle_temper"), (int, float)):
+                nozzles = [p["nozzle_temper"]]
+            if isinstance(p.get("nozzle_target_temper"), (int, float)):
+                nozzle_targets.append(p["nozzle_target_temper"])
+
+            dry_times = []
+            for unit in (p.get("ams", {}) or {}).get("ams", []) or []:
+                dry_times.append(to_int(unit.get("dry_time"), 0))
+
+            trays = []
+            for unit in (p.get("ams", {}) or {}).get("ams", []) or []:
+                for t in unit.get("tray", []) or []:
+                    trays.append({
+                        "ams": to_int(unit.get("id"), 0),
+                        "slot": to_int(t.get("id"), 0),
+                        "type": t.get("tray_type") or "",
+                        "name": t.get("tray_sub_brands") or "",
+                        "color": (t.get("tray_color") or "")[:6],
+                        "remain": t.get("remain"),
+                        "idx": t.get("tray_info_idx") or "",
+                    })
+            ext = []
+            for v in p.get("vir_slot", []) or []:
+                ext.append({
+                    "slot": to_int(v.get("id")),
+                    "type": v.get("tray_type") or "",
+                    # nur was der Drucker selbst meldet (externe Spule hat keinen Chip-Leser)
+                    "name": v.get("tray_sub_brands") or "",
+                    "color": (v.get("tray_color") or "")[:6],
+                })
+            ams_temp = ams_hum = None
+            units = (p.get("ams", {}) or {}).get("ams", []) or []
+            if units:
+                ams_temp = units[0].get("temp")
+                ams_hum = units[0].get("humidity_raw")
+            chamber = dev.get("ctc", {}).get("info", {}).get("temp")
+
+            light = None
+            for l in p.get("lights_report", []) or []:
+                if l.get("node") == "chamber_light":
+                    light = l.get("mode")
+            nozzle_info = [{"id": to_int(n.get("id")), "diameter": n.get("diameter"),
+                            "type": n.get("type") or ""}
+                           for n in dev.get("nozzle", {}).get("info", []) or []]
+            ext_state = to_int(dev.get("extruder", {}).get("state"))
+            active_ext = (ext_state >> 4) & 0xF if ext_state is not None else None
+            ipcam = p.get("ipcam") if isinstance(p.get("ipcam"), dict) else {}
+            xcam = p.get("xcam") if isinstance(p.get("xcam"), dict) else {}
+
+            # HMS-Meldungen (Health Management System) als Bambu-Code, z.B. 0700_2500_0002_0001
+            hms = []
+            for h in p.get("hms", []) or []:
+                attr, code = to_int(h.get("attr"), 0), to_int(h.get("code"), 0)
+                hms.append({
+                    "code": f"{attr >> 16:04X}_{attr & 0xFFFF:04X}_{code >> 16:04X}_{code & 0xFFFF:04X}",
+                    "level": code >> 16,      # 1 schwer, 2 ernst, 3 normal, 4 Info
+                })
+
+            up = p.get("upgrade_state") if isinstance(p.get("upgrade_state"), dict) else None
+            upl = p.get("upload") if isinstance(p.get("upload"), dict) else None
+
+            return {
+                "state": p.get("gcode_state", "UNKNOWN"),
+                "percent": p.get("mc_percent"),
+                "layer": p.get("layer_num"),
+                "layers": p.get("total_layer_num"),
+                "remaining": p.get("mc_remaining_time"),
+                "nozzles": nozzles,
+                "nozzle_targets": nozzle_targets,
+                "bed": p.get("bed_temper"),
+                "bed_target": p.get("bed_target_temper"),
+                "stg_cur": to_int(p.get("stg_cur")),
+                "upgrade_status": up.get("status") if up else None,
+                "upload_status": upl.get("status") if upl else None,
+                "dry_times": dry_times,
+                "job": p.get("subtask_name") or "-",
+                "task_id": str(p.get("task_id") or p.get("job_id") or "") or None,
+                "trays": trays,
+                "ext": ext,
+                "tray_now": p.get("ams", {}).get("tray_now") if isinstance(p.get("ams"), dict) else None,
+                "ams_temp": ams_temp,
+                "ams_humidity": ams_hum,
+                "chamber": chamber,
+                "wifi": p.get("wifi_signal"),
+                "hms": hms,
+                "print_error": to_int(p.get("print_error"), 0),
+                "speed_level": to_int(p.get("spd_lvl")),
+                "speed_pct": to_int(p.get("spd_mag")),
+                "fans": {
+                    "part": fan_pct(p.get("cooling_fan_speed")),
+                    "aux": fan_pct(p.get("big_fan1_speed")),
+                    "chamber": fan_pct(p.get("big_fan2_speed")),
+                },
+                "light": light,
+                "nozzle_info": nozzle_info,
+                "active_extruder": active_ext,
+                "sd_free_kb": to_int(ipcam.get("tl_external_free_kb")),
+                "sd_total_kb": to_int(ipcam.get("tl_external_total_kb")),
+                "sdcard": p.get("sdcard"),
+                "ai": {k: xcam.get(k) for k in ("spaghetti_detector", "first_layer_inspector",
+                                                "buildplate_marker_detector", "printing_monitor",
+                                                "allow_skip_parts")},
+                "ai_sensitivity": xcam.get("halt_print_sensitivity"),
+            }
+
+
+# --------------------------------------------------------------------------
+# Sicherheitsprüfung: Was hindert am Abschalten?
+# --------------------------------------------------------------------------
+def busy_reasons(s, upgrade_ok, cooldown_temp):
+    """Liefert eine Liste von Gründen (Schlüssel, Parameter), warum NICHT abgeschaltet
+    werden darf. Leere Liste = alles ruhig. Text dazu: fmt_reason()."""
+    r = []
+
+    us = s["upgrade_status"]
+    if us is None:
+        r.append(("fw_unknown", {}))
+    elif us not in upgrade_ok:
+        r.append(("fw_busy", {"st": us}))
+
+    ul = s["upload_status"]
+    if ul is None:
+        r.append(("upload_unknown", {}))
+    elif str(ul).lower() != "idle":
+        r.append(("upload_busy", {"st": ul}))
+
+    if s["stg_cur"] is None:
+        r.append(("stage_unknown", {}))
+    elif s["stg_cur"] not in IDLE_STAGES:
+        r.append(("stage_busy", {"stg": s["stg_cur"]}))
+
+    if any(t > 0 for t in s["dry_times"]):
+        r.append(("ams_drying", {}))
+
+    if any(t and t > 0 for t in s["nozzle_targets"]):
+        r.append(("nozzle_heat", {"t": "/".join(f"{t:.0f}" for t in s["nozzle_targets"])}))
+    if s["bed_target"] is None:
+        r.append(("bed_unknown", {}))
+    elif s["bed_target"] > 0:
+        r.append(("bed_heat", {"t": f"{s['bed_target']:.0f}"}))
+
+    if not s["nozzles"]:
+        r.append(("nozzle_unknown", {}))
+    elif max(s["nozzles"]) >= cooldown_temp:
+        n = s["nozzles"]
+        if len(n) == 2:   # X2D: Extruder 1 = links (Haupt), Extruder 0 = rechts
+            r.append(("nozzles_warm", {"l": f"{n[1]:.0f}", "r": f"{n[0]:.0f}"}))
+        else:
+            r.append(("nozzle_warm", {"t": "/".join(f"{t:.0f}" for t in n)}))
+
+    return r
+
+
+# --------------------------------------------------------------------------
+# Merken, welcher Druck überwacht wird (übersteht Neustart/Stromausfall des Servers)
+# --------------------------------------------------------------------------
+class StateStore:
+    def __init__(self, directory):
+        self.path = Path(directory) / "state.json" if directory else None
+
+    def load(self):
+        if not self.path or not self.path.exists():
+            return None
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except Exception as e:
+            log(f"[Status] Gemerkter Zustand unlesbar ({e}) – wird ignoriert.")
+            return None
+
+    def save(self, data):
+        if not self.path:
+            return
+        try:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(tmp, self.path)          # atomar: nie eine halbe Datei
+        except Exception as e:
+            log(f"[Status] Konnte Zustand nicht speichern: {e}")
+
+
+class NoStore:
+    def load(self):
+        return None
+
+    def save(self, data):
+        pass
+
+
+# --------------------------------------------------------------------------
+# Abschalt-Logik
+# --------------------------------------------------------------------------
+class AutoOff:
+    ACTIVE = {"RUNNING", "PREPARE", "PAUSE", "SLICING"}
+
+    def __init__(self, plug, cooldown_temp, delay_min, also_on_fail, dry_run,
+                 notify, upgrade_ok, store=None, lang="de"):
+        self.plug = plug
+        self.lang = lang                     # Sprache der Pushover-Nachrichten
+        self.store = store or NoStore()
+        self.pending = self.store.load()     # gemerkte Überwachung aus der Zeit vor dem Neustart
+        if self.pending and self.pending.get("watching"):
+            log(f"[Status] Gemerkte Überwachung gefunden: '{self.pending.get('job')}' "
+                f"(Auftrag {self.pending.get('task_id')}) – prüfe nach Verbindung.")
+        else:
+            self.pending = None
+        self.notify = notify
+        self.cooldown_temp = cooldown_temp
+        self.delay_s = delay_min * 60
+        self.end_states = {"FINISH"} | ({"FAILED"} if also_on_fail else set())
+        self.dry_run = dry_run
+        self.upgrade_ok = upgrade_ok
+        self.reset()
+
+    def reset(self):
+        self.watching = False        # wurde ein Druck beobachtet?
+        self.job = "-"
+        self.quiet_since = None      # seit wann ist ALLES ruhig?
+        self.last_reasons = None
+        self.notified_reasons = set()
+        self.confirm_at = None       # Zeitpunkt der Kontroll-Statusanfrage
+        self.error_notified = False
+        self.task_id = None
+        self.hms_seen = set()
+
+    def _events(self, s):
+        """Pushover bei Druckende, Abbruch/Fehler, Pause und neuen Fehlermeldungen."""
+        st, prev = s["state"], getattr(self, "last_state", None)
+        self.last_state = st
+        if st == "UNKNOWN":
+            return
+        job = s["job"]
+        if prev in self.ACTIVE and prev != st:
+            L = self.lang
+            if st == "FINISH":
+                self.notify.send(tr("po_finish_t", L),
+                                 tr("po_finish", L, job=job, min=f"{self.delay_s / 60:.0f}"),
+                                 "prio_finish")
+            elif st == "FAILED":
+                note = tr("po_failed_on" if "FAILED" not in self.end_states else "po_failed_off", L)
+                self.notify.send(tr("po_failed_t", L), tr("po_failed", L, job=job) + note,
+                                 "prio_failed")
+            elif st == "PAUSE":
+                stg = s.get("stg_cur")
+                why = (stage_name(stg, L) if stg not in IDLE_STAGES | {None}
+                       else tr("po_unknown", L))
+                by_user = stg == 16                         # selbst pausiert -> still
+                self.notify.send(tr("po_pause_t", L), tr("po_pause", L, job=job, why=why),
+                                 "prio_pause_user" if by_user else "prio_pause")
+        if st in self.ACTIVE:
+            for h in s.get("hms", []):
+                if h["level"] in (1, 2) and h["code"] not in self.hms_seen:
+                    self.hms_seen.add(h["code"])
+                    self.notify.send(tr("po_hms_t", self.lang),
+                                     tr("po_hms", self.lang, job=job, code=h["code"]), "prio_hms")
+
+    def _save(self):
+        self.store.save({"watching": self.watching, "job": self.job,
+                         "task_id": self.task_id, "saved": time.time()})
+
+    def clear(self):
+        """Überwachung beenden und das auch dauerhaft vermerken."""
+        self.reset()
+        self.pending = None
+        self._save()
+
+    def _resume_check(self, s):
+        """Nach Neustart: nur weitermachen, wenn der Drucker GENAU diesen Auftrag meldet."""
+        if s["state"] == "UNKNOWN" or not s["task_id"]:
+            return False                      # noch keine vollständigen Daten – abwarten
+        p = self.pending
+        self.pending = None
+        if s["task_id"] == p.get("task_id") and (s["state"] in self.ACTIVE
+                                                 or s["state"] in self.end_states):
+            self.watching = True
+            self.job = p.get("job") or s["job"]
+            self.task_id = s["task_id"]
+            log(f"[Status] Überwachung von '{self.job}' nach Neustart fortgesetzt "
+                f"(Drucker meldet {s['state']}). Wartezeit beginnt von vorn.")
+        else:
+            log(f"[Status] Gemerkte Überwachung verworfen – Drucker meldet anderen Auftrag "
+                f"oder Status ({s['state']}, Auftrag {s['task_id']}).")
+            self._save()
+        return True
+
+    def info(self, now, lang="de"):
+        """Kurzer Text für das Webinterface: Was hat die Automatik vor?"""
+        if self.pending:
+            return tr("auto_pending", lang, job=self.pending.get("job"))
+        if not self.watching:
+            return tr("auto_none", lang)
+        if self.quiet_since is not None:
+            left = max(0, self.delay_s - (now - self.quiet_since))
+            return tr("auto_quiet", lang, min=f"{left / 60:.0f}")
+        if self.last_reasons:
+            return tr("auto_waiting", lang, reasons=fmt_reasons(self.last_reasons, lang))
+        return tr("auto_watching", lang, job=self.job)
+
+    def check(self, s, now, last_msg, request_push):
+        st = s["state"]
+
+        # 0. Nach Neustart: gemerkte Überwachung prüfen
+        if self.pending and not self._resume_check(s):
+            return
+
+        self._events(s)
+
+        # 1. Druck läuft -> beobachten, jede Abschaltplanung verwerfen
+        if st in self.ACTIVE:
+            new_job = not self.watching or s["task_id"] != self.task_id
+            if not self.watching:
+                log(f"[AutoOff] Druck erkannt: {s['job']} – wird überwacht.")
+            elif self.quiet_since or self.last_reasons is not None:
+                log("[AutoOff] Drucker wieder aktiv – Abschalten abgebrochen.")
+            seen = self.hms_seen
+            self.reset()
+            if not new_job:
+                self.hms_seen = seen          # gleiche Meldung nicht erneut schicken
+            self.watching = True
+            self.job = s["job"]
+            self.task_id = s["task_id"]
+            if new_job:
+                self._save()
+            return
+
+        if not self.watching:
+            return
+
+        # 2. Kein ordentliches Druckende -> nichts tun (z.B. IDLE, unbekannt)
+        if st not in self.end_states:
+            if self.last_reasons != [("status", {"st": st})]:
+                log(f"[AutoOff] Status {st} – kein Abschalten.")
+                self.last_reasons = [("status", {"st": st})]
+            self.quiet_since = None
+            self.confirm_at = None
+            return
+
+        # 3. Alle Sicherheitsprüfungen
+        reasons = busy_reasons(s, self.upgrade_ok, self.cooldown_temp)
+        if reasons:
+            if reasons != self.last_reasons:
+                log(f"[AutoOff] {st} – warte, weil: {fmt_reasons(reasons)}")
+                self.last_reasons = reasons
+            # Wichtige Gründe (nicht bloß Abkühlen) einmalig melden
+            important = [r for r in reasons if r[0] not in ("nozzles_warm", "nozzle_warm")]
+            new = {fmt_reason(r) for r in important} - self.notified_reasons
+            if new:
+                self.notified_reasons |= new
+                self.notify.send(tr("po_delayed_t", self.lang),
+                                 tr("po_delayed", self.lang, job=self.job,
+                                    reasons=fmt_reasons(important, self.lang)), "prio_delayed")
+            self.quiet_since = None   # Wartezeit beginnt von vorn
+            self.confirm_at = None
+            return
+
+        # 4. Alles ruhig -> Wartezeit läuft
+        if self.quiet_since is None:
+            self.quiet_since = now
+            self.last_reasons = []
+            log(f"[AutoOff] {st} – alles ruhig. Schalte ab, wenn das "
+                f"{self.delay_s / 60:.0f} min so bleibt.")
+            return
+        if now - self.quiet_since < self.delay_s:
+            return
+
+        # 5. Kontrolle: frischen Gesamtstatus anfordern und abwarten
+        if self.confirm_at is None:
+            self.confirm_at = now
+            request_push()
+            log("[AutoOff] Wartezeit vorbei – fordere frischen Status zur Kontrolle an ...")
+            return
+        if last_msg < self.confirm_at + 1:
+            if now - self.confirm_at > 120:
+                log("[AutoOff] Keine frische Antwort vom Drucker – frage erneut.")
+                self.confirm_at = None
+            return
+        # (die Prüfungen oben liefen bereits mit den frischen Daten)
+
+        # 6. Schalten
+        n = s["nozzles"]
+        noz = (f"{n[1]:.0f}/{n[0]:.0f}" if len(n) == 2 else "/".join(f"{t:.0f}" for t in n))
+        if self.dry_run:
+            log(f"[AutoOff] TESTMODUS: Würde jetzt Steckdose AUSSCHALTEN "
+                f"(Düsen {noz} °C). Es wird nichts geschaltet.")
+            self.notify.send(tr("po_test_t", self.lang),
+                             tr("po_test", self.lang, job=self.job, noz=noz), "prio_testmode")
+        else:
+            try:
+                log(f"[AutoOff] Schalte Steckdose AUS (Düsen {noz} °C) ...")
+                result = self.plug.off()
+                log(f"[AutoOff] Steckdose meldet: {result}")
+                self.notify.send(tr("po_off_t", self.lang),
+                                 tr("po_off", self.lang, job=self.job, noz=noz, res=result),
+                                 "prio_off")
+            except Exception as e:
+                log(f"[AutoOff] Fehler beim Schalten: {e} – nächster Versuch gleich.")
+                if not self.error_notified:
+                    self.error_notified = True
+                    self.notify.send(tr("po_swerr_t", self.lang), tr("po_swerr", self.lang, e=e),
+                                     "prio_switch_error")
+                self.confirm_at = None
+                return
+        self.clear()
+
+
+# --------------------------------------------------------------------------
+# Webinterface (nur 127.0.0.1 – nginx leitet intern weiter)
+# --------------------------------------------------------------------------
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+WEB_PAGE = r"""<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X2D</title>
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--line:#e2e2de;--acc:#2f6f4f;--warn:#a3541c;--bad:#a12d2d}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#20201e;--fg:#ececea;--mut:#9a9a94;--line:#33332f;--acc:#5fae84;--warn:#e08a4c;--bad:#e06a6a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+h1{font-size:20px;margin:0 0 2px}.sub{color:var(--mut);font-size:13px;margin-bottom:18px}
+.lang{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.lang button{padding:4px 10px;border:0;border-radius:0;font-size:13px;background:var(--card);color:var(--mut)}
+.lang button.sel{background:var(--acc);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.row span:first-child{color:var(--mut)}
+.state{font-size:22px;font-weight:600}.job{color:var(--mut);word-break:break-all}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0 4px}.bar>div{height:100%;background:var(--acc);width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.t{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.t b{display:block;font-size:18px}.t small{color:var(--mut)}
+.trays{display:flex;gap:8px;flex-wrap:wrap}.tray{flex:1;min-width:70px;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;font-size:13px}
+.tray.now{outline:2px solid var(--acc)}#ext .tray{flex:0 0 calc(25% - 6px)}.chip{width:28px;height:28px;border-radius:50%;margin:0 auto 4px;border:1px solid var(--line)}
+.plug{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pstate{font-size:20px;font-weight:600}.on{color:var(--acc)}.off{color:var(--mut)}
+button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.5;cursor:default}
+.msg{margin-top:10px;font-size:14px}.msg.err{color:var(--bad)}.msg.ok{color:var(--acc)}
+.auto{color:var(--mut);font-size:14px}.warn{color:var(--warn)}
+.card.err{border-color:var(--bad)}.e{padding:6px 0;border-top:1px solid var(--line)}.e:first-child{border-top:0}
+.e b{color:var(--bad)}.e small{color:var(--mut)}.e .lvl4{color:var(--mut)}.e .lvl3{color:var(--warn)}
+.t .sub{display:block;color:var(--mut);font-size:12px;margin-top:2px}.t.act{outline:2px solid var(--acc)}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);margin:2px 4px 2px 0}
+.pill.on{border-color:var(--acc);color:var(--acc)}.pill.off{color:var(--mut)}
+.rem{height:4px;background:var(--line);border-radius:2px;margin:6px 4px 0;overflow:hidden}.rem>div{height:100%;background:var(--acc)}
+</style></head><body><main>
+<div class="head"><div><h1>Bambu Lab X2D</h1><div class="sub" id="sub">…</div></div>
+<div class="lang"><button id="lde">DE</button><button id="len">EN</button></div></div>
+
+<div class="card"><div class="plug">
+ <div><div class="auto" data-t="plug">Steckdose</div><div class="pstate" id="plug">–</div></div>
+ <div><button class="primary" id="btnOn" data-t="on">Einschalten</button> <button id="btnOff" data-t="off">Ausschalten</button></div>
+</div><div class="msg" id="msg"></div>
+<div class="auto" id="auto" style="margin-top:8px"></div>
+<div class="auto warn" id="lock" style="margin-top:4px"></div></div>
+
+<div class="card err" id="errbox" style="display:none"><div class="auto" style="margin-bottom:6px" data-t="errors">Meldungen des Druckers</div><div id="errs"></div></div>
+
+<div class="card" id="offcard" style="display:none"><div class="state" id="offtitle"></div><div class="auto" id="offtext"></div></div>
+
+<div id="live">
+<div class="card"><div class="state" id="state">–</div><div class="job" id="job"></div>
+<div class="auto" id="stage" style="margin-top:4px"></div>
+<div class="bar"><div id="bar"></div></div>
+<div class="row"><span data-t="progress">Fortschritt</span><span id="pct">–</span></div>
+<div class="row"><span data-t="layer">Schicht</span><span id="layer">–</span></div>
+<div class="row"><span data-t="remaining">Restzeit</span><span id="rest">–</span></div>
+<div class="row" id="etarow" style="display:none"><span data-t="eta">Fertig um</span><span id="eta">–</span></div></div>
+
+<div class="card"><div class="grid" id="temps"></div></div>
+<div class="card"><div class="auto" style="margin-bottom:6px" data-t="details">Details</div><div id="details"></div></div>
+<div class="card"><div class="auto" id="amsinfo" style="margin-bottom:8px">AMS</div><div class="trays" id="trays"></div>
+<div id="extbox" style="display:none"><div class="auto" style="margin:14px 0 8px" data-t="extspool">Externe Spule</div><div class="trays" id="ext"></div></div></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let busy=false,last=null;
+const I={
+ de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
+  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
+  dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
+  starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
+  isoff:"Aus",isoffT:"Drucker ist ausgeschaltet. Zum Starten oben auf „Einschalten“ klicken.",nores:"Nicht erreichbar",noresT:"Weder Drucker noch Steckdose antworten.",
+  states:{IDLE:"Bereit",PREPARE:"Vorbereitung",RUNNING:"Druckt",PAUSE:"Pausiert",FINISH:"Fertig",FAILED:"Fehlgeschlagen",UNKNOWN:"Unbekannt"},
+  lvl:{1:"Schwerer Fehler",2:"Fehler",3:"Warnung",4:"Hinweis"},msgword:"Meldung",printerr:"Druckfehler",lookup:"Den Code im Bambu-Wiki oder in Bambu Studio nachschlagen.",
+  now:"Gerade",clock:" Uhr",tomorrow:"morgen ",nl:"Düse links (Haupt)",nr:"Düse rechts",nz:"Düse",bed:"Bett",chamber:"Kammer",printing:"druckt",
+  ntype:{HS:"Gehärteter Stahl",HH:"Gehärteter Stahl, High Flow",SS:"Edelstahl"},
+  speed:"Geschwindigkeit",speeds:{1:"Leise",2:"Standard",3:"Sport",4:"Ludicrous"},fans:"Lüfter",fpart:"Bauteil",faux:"Hilfslüfter",fch:"Kammer",
+  light:"Kammerlicht",lon:"an",loff:"aus",sd:"SD-Karte",free:"frei von",none:"keine",wifi:"WLAN-Signal",wq:["gut","ok","schwach"],
+  ai:"KI-Funktionen",sens:"Empfindlichkeit",sensv:{low:"niedrig",medium:"mittel",high:"hoch"},
+  ain:{spaghetti_detector:"Spaghetti-Erkennung",first_layer_inspector:"Erstschicht-Prüfung",buildplate_marker_detector:"Druckplatten-Erkennung",printing_monitor:"Drucküberwachung",allow_skip_parts:"Teile überspringen"},
+  rh:"% rF",empty:"leer",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler"},
+ en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
+  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",connected:"Printer connected",unreach:"Printer not reachable",
+  dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
+  starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
+  isoff:"Off",isoffT:"The printer is switched off. Click “Switch on” above to start it.",nores:"Not reachable",noresT:"Neither printer nor plug respond.",
+  states:{IDLE:"Ready",PREPARE:"Preparing",RUNNING:"Printing",PAUSE:"Paused",FINISH:"Finished",FAILED:"Failed",UNKNOWN:"Unknown"},
+  lvl:{1:"Fatal",2:"Error",3:"Warning",4:"Info"},msgword:"Message",printerr:"Print error",lookup:"Look up the code in the Bambu wiki or in Bambu Studio.",
+  now:"Now",clock:"",tomorrow:"tomorrow ",nl:"Left nozzle (main)",nr:"Right nozzle",nz:"Nozzle",bed:"Bed",chamber:"Chamber",printing:"printing",
+  ntype:{HS:"Hardened steel",HH:"Hardened steel, high flow",SS:"Stainless steel"},
+  speed:"Speed",speeds:{1:"Silent",2:"Standard",3:"Sport",4:"Ludicrous"},fans:"Fans",fpart:"Part",faux:"Aux",fch:"Chamber",
+  light:"Chamber light",lon:"on",loff:"off",sd:"SD card",free:"free of",none:"none",wifi:"Wi-Fi signal",wq:["good","ok","weak"],
+  ai:"AI features",sens:"sensitivity",sensv:{low:"low",medium:"medium",high:"high"},
+  ain:{spaghetti_detector:"Spaghetti detection",first_layer_inspector:"First layer inspection",buildplate_marker_detector:"Build plate detection",printing_monitor:"Print monitoring",allow_skip_parts:"Skip parts"},
+  rh:"% RH",empty:"empty",confirm:"Really switch off the printer? (only if everything is quiet)",error:"Error"}};
+// Sprache: gespeicherte Wahl, sonst Browsersprache
+let lang;try{lang=localStorage.getItem("x2d_lang")}catch(e){}
+if(lang!=="de"&&lang!=="en")lang=(navigator.language||"").toLowerCase().startsWith("de")?"de":"en";
+let L=I[lang];
+function setLang(l){lang=l;L=I[l];try{localStorage.setItem("x2d_lang",l)}catch(e){}
+ document.documentElement.lang=l;$("lde").className=l==="de"?"sel":"";$("len").className=l==="en"?"sel":"";
+ document.querySelectorAll("[data-t]").forEach(el=>{el.textContent=L[el.dataset.t]});$("msg").textContent="";load()}
+$("lde").onclick=()=>setLang("de");$("len").onclick=()=>setLang("en");
+const num=(v,d)=>v.toLocaleString(L.loc,{minimumFractionDigits:d,maximumFractionDigits:d});
+function fmtMin(m){if(m==null)return"–";m=+m;const h=Math.floor(m/60);return h?h+" h "+(m%60)+" min":m+" min"}
+async function load(){
+ try{const r=await fetch("api/status?lang="+lang,{cache:"no-store"});const d=await r.json();last=d;render(d)}
+ catch(e){$("sub").textContent=L.noserver}}
+function render(d){
+ const s=d.printer||{};
+ $("sub").textContent=(d.connected?L.connected:L.unreach)+(d.dry_run?" · "+L.dry:"")+" · "+new Date().toLocaleTimeString(L.loc);
+ $("plug").textContent=d.plug||L.unknown;$("plug").className="pstate "+(d.plug==="ON"?"on":"off");
+ $("auto").textContent=L.automatic+": "+(d.auto||"–");
+ const offR=d.off_reasons||[];
+ if(!busy){$("btnOn").disabled=d.plug==="ON";$("btnOff").disabled=offR.length>0}
+ $("lock").textContent=(d.plug==="ON"&&offR.length)?L.locked+": "+offR.join("; "):"";
+ if(!d.connected){
+  $("live").style.display="none";$("errbox").style.display="none";$("offcard").style.display="";
+  if(d.plug==="ON"){$("offtitle").textContent=L.starting;$("offtext").textContent=L.startingT}
+  else if(d.plug==="OFF"){$("offtitle").textContent=L.isoff;$("offtext").textContent=L.isoffT}
+  else{$("offtitle").textContent=L.nores;$("offtext").textContent=L.noresT}
+  return}
+ $("live").style.display="";$("offcard").style.display="none";
+ $("state").textContent=L.states[s.state]||s.state;$("job").textContent=s.job&&s.job!=="-"?s.job:"";
+ $("pct").textContent=(s.percent??"–")+" %";$("bar").style.width=(s.percent||0)+"%";
+ $("layer").textContent=(s.layer??"–")+" / "+(s.layers??"–");$("rest").textContent=fmtMin(s.remaining);
+ const active=["RUNNING","PREPARE","PAUSE"].includes(s.state);
+ if(active&&s.remaining>0){const e=new Date(Date.now()+s.remaining*60000),today=new Date();
+  let t=e.toLocaleTimeString(L.loc,{hour:"2-digit",minute:"2-digit"})+L.clock;
+  if(e.toDateString()!==today.toDateString())t=(e.toDateString()===new Date(today.getTime()+864e5).toDateString()?L.tomorrow:e.toLocaleDateString(L.loc)+" ")+t;
+  $("eta").textContent=t;$("etarow").style.display=""}else $("etarow").style.display="none";
+ $("stage").textContent=(active&&s.stage_text)?(L.now+": "+s.stage_text):"";
+ const E=(s.hms||[]).map(h=>`<div class="e"><span class="lvl${h.level}">${L.lvl[h.level]||L.msgword}</span> · <b>HMS_${h.code}</b></div>`);
+ if(s.print_error){const c=(s.print_error>>>0).toString(16).toUpperCase().padStart(8,"0");E.push(`<div class="e"><b>${L.printerr} ${c.slice(0,4)}_${c.slice(4)}</b></div>`)}
+ $("errbox").style.display=E.length?"":"none";$("errs").innerHTML=E.join("")+(E.length?`<div class="e"><small>${L.lookup}</small></div>`:"");
+ const T=[],n=s.nozzles||[];
+ const ninfo=id=>{const x=(s.nozzle_info||[]).find(z=>z.id===id);if(!x)return"";
+  const typ=L.ntype[String(x.type).slice(0,2)]||x.type;return `${num(+x.diameter,1)} mm · ${typ}`};
+ // X2D: Extruder 1 = linke Düse (Hauptdüse, AMS), Extruder 0 = rechte Düse
+ if(n.length===2){T.push([L.nl,n[1],ninfo(1),active&&s.active_extruder===1],[L.nr,n[0],ninfo(0),active&&s.active_extruder===0])}
+ else n.forEach(t=>T.push([L.nz,t,"",false]));
+ T.push([L.bed,s.bed,"",false]);if(s.chamber!=null)T.push([L.chamber,s.chamber,"",false]);
+ $("temps").innerHTML=T.map(([nm,v,sub,a])=>`<div class="t ${a?"act":""}"><small>${nm}${a?" · "+L.printing:""}</small><b>${v==null?"–":Math.round(v)+" °C"}</b>${sub?`<span class="sub">${sub}</span>`:""}</div>`).join("");
+ const spd=L.speeds[s.speed_level];const f=s.fans||{},fp=v=>v==null?"–":v+" %";
+ const gb=kb=>num(kb/1048576,1)+" GB";
+ const w=parseInt(s.wifi);const wq=isNaN(w)?"":(w>=-60?L.wq[0]:w>=-70?L.wq[1]:L.wq[2]);
+ const ai=s.ai||{};const sens=L.sensv[s.ai_sensitivity]||s.ai_sensitivity;
+ const R=[];
+ if(spd)R.push([L.speed,spd+(s.speed_pct?` (${s.speed_pct} %)`:"")]);
+ R.push([L.fans,`${L.fpart} ${fp(f.part)} · ${L.faux} ${fp(f.aux)} · ${L.fch} ${fp(f.chamber)}`]);
+ if(s.light)R.push([L.light,s.light==="on"?L.lon:s.light==="off"?L.loff:s.light]);
+ if(s.sd_total_kb)R.push([L.sd,`${gb(s.sd_free_kb)} ${L.free} ${gb(s.sd_total_kb)}`]);else if(s.sdcard===false)R.push([L.sd,L.none]);
+ if(s.wifi)R.push([L.wifi,s.wifi+(wq?` (${wq})`:"")]);
+ const pills=Object.keys(L.ain).filter(k=>ai[k]!=null).map(k=>`<span class="pill ${ai[k]?"on":"off"}">${L.ain[k]} ${ai[k]?L.lon:L.loff}</span>`).join("");
+ $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${a}</span><span style="text-align:right">${b}</span></div>`).join("")
+  +(pills?`<div class="row" style="display:block"><span>${L.ai}${sens?` · ${L.sens} ${sens}`:""}</span><div style="margin-top:4px">${pills}</div></div>`:"");
+ $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
+ const tile=(t,on)=>`<div class="tray ${on?"now":""}"><div class="chip" style="background:${t.type?"#"+(t.color||"888888"):"transparent"}"></div>${t.type||L.empty}<br><small>${t.name||""}</small>${(t.type&&t.remain!=null&&t.remain>=0)?`<div class="rem"><div style="width:${t.remain}%"></div></div><small>${t.remain} %</small>`:""}</div>`;
+ // Aktiven Slot nur während eines Drucks markieren (danach meldet der Drucker "nichts geladen")
+ const tn=active?String(s.tray_now):"";
+ $("trays").innerHTML=(s.trays||[]).map(t=>tile(t,String(t.slot)===tn&&!["254","255"].includes(tn))).join("");
+ // Externe Spule: nur belegte Plätze zeigen, sonst ein "leer"
+ const ext=(s.ext||[]).filter(t=>t.type);const extShow=ext.length?ext:[{slot:-1,type:"",name:"",color:""}];
+ $("extbox").style.display=(s.ext||[]).length?"":"none";
+ $("ext").innerHTML=extShow.map(t=>tile(t,t.slot>=0&&String(t.slot)===tn)).join("");}
+async function sw(what){
+ if(what==="off"&&!confirm(L.confirm))return;
+ busy=true;$("btnOn").disabled=$("btnOff").disabled=true;$("msg").className="msg";$("msg").textContent="…";
+ try{const r=await fetch("api/plug/"+what+"?lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
+  $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}
+ catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}
+ busy=false;load()}
+$("btnOn").onclick=()=>sw("on");$("btnOff").onclick=()=>sw("off");
+setLang(lang);setInterval(load,5000);
+</script></body></html>"""
+
+
+class Controller:
+    """Verbindet Webinterface, Automatik, Drucker und Steckdose (thread-sicher)."""
+
+    def __init__(self, printer, plug, auto, notify):
+        self.printer = printer
+        self.plug = plug
+        self.auto = auto
+        self.notify = notify
+        self.lock = threading.Lock()          # serialisiert Automatik + manuelles Schalten
+        self._plug_cache = (0.0, None)
+
+    def plug_state(self):
+        ts, val = self._plug_cache
+        if time.time() - ts > 3:
+            try:
+                val = self.plug.state()
+            except Exception:
+                val = None
+            self._plug_cache = (time.time(), val)
+        return val
+
+    def status(self, lang="de"):
+        now = time.time()
+        connected = self.printer.connected and now - self.printer.last_msg < 600
+        snap = self.printer.snapshot() if connected else None
+        plug = self.plug_state()
+        # Nur als Anzeige für die Seite – beim Klicken wird mit frischen Daten erneut geprüft
+        if plug != "ON":
+            off_reasons = [("plug_not_on", {})]
+        elif not connected:
+            off_reasons = [("printer_unreach", {})]
+        else:
+            off_reasons = []
+            if snap["state"] in AutoOff.ACTIVE or snap["state"] == "UNKNOWN":
+                off_reasons.append(("printer_active", {"st": snap["state"]}))
+            off_reasons += busy_reasons(snap, self.auto.upgrade_ok, self.auto.cooldown_temp)
+        if snap is not None:
+            stg = snap.get("stg_cur")
+            snap["stage_text"] = stage_name(stg, lang) if stg not in IDLE_STAGES | {None} else None
+        return {
+            "connected": connected,
+            "printer": snap,
+            "plug": plug,
+            "auto": self.auto.info(now, lang),
+            "dry_run": self.auto.dry_run,
+            "off_reasons": [fmt_reason(r, lang) for r in off_reasons],
+        }
+
+    def switch_on(self, lang="de"):
+        try:
+            res = self.plug.on()
+            self._plug_cache = (0.0, None)
+            log(f"[Web] Steckdose EIN -> {res}")
+            return True, tr("sw_on_ok", lang)
+        except Exception as e:
+            return False, tr("sw_plug_err", lang, e=e)
+
+    def switch_off(self, lang="de"):
+        """Manuelles Ausschalten – nur, wenn ALLE Sicherheitsprüfungen bestanden sind."""
+        with self.lock:
+            try:
+                if self.plug.state() != "ON":
+                    return True, tr("sw_already_off", lang)
+            except Exception as e:
+                return False, tr("sw_plug_err", lang, e=e)
+
+            if not self.printer.connected:
+                return False, tr("sw_unreach", lang)
+
+            # Frischen Gesamtstatus anfordern und bis zu 10 s darauf warten
+            asked = time.time()
+            self.printer.push_all()
+            while time.time() - asked < 10 and self.printer.last_msg <= asked:
+                time.sleep(0.5)
+            if self.printer.last_msg <= asked:
+                return False, tr("sw_no_fresh", lang)
+
+            s = self.printer.snapshot()
+            reasons = []
+            if s["state"] in AutoOff.ACTIVE or s["state"] == "UNKNOWN":
+                reasons.append(("printer_active", {"st": s["state"]}))
+            reasons += busy_reasons(s, self.auto.upgrade_ok, self.auto.cooldown_temp)
+            if reasons:
+                log(f"[Web] Ausschalten verweigert: {fmt_reasons(reasons)}")
+                return False, tr("sw_refused", lang, reasons=fmt_reasons(reasons, lang))
+
+            if self.auto.dry_run:
+                log("[Web] TESTMODUS: Würde Steckdose AUSSCHALTEN.")
+                return True, tr("sw_dry", lang)
+            try:
+                res = self.plug.off()
+            except Exception as e:
+                return False, tr("sw_error", lang, e=e)
+            self._plug_cache = (0.0, None)
+            self.auto.clear()
+            log(f"[Web] Steckdose AUS (manuell) -> {res}")
+            return True, tr("sw_off_ok", lang)
+
+
+def start_web(ctrl, port):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):       # keine Zugriffslogs ins Journal
+            pass
+
+        def _send(self, code, body, ctype="application/json"):
+            data = body if isinstance(body, bytes) else body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _json(self, code, obj):
+            self._send(code, json.dumps(obj, ensure_ascii=False))
+
+        def _route(self):
+            """Pfad und Sprache (?lang=de|en) trennen."""
+            path, _, query = self.path.partition("?")
+            lang = "en" if "lang=en" in query.split("&") else "de"
+            return path, lang
+
+        def do_GET(self):
+            path, lang = self._route()
+            if path in ("/", "/index.html"):
+                self._send(200, WEB_PAGE, "text/html")
+            elif path == "/api/status":
+                self._json(200, ctrl.status(lang))
+            else:
+                self._json(404, {"error": "not found"})
+
+        def do_POST(self):
+            # Schutz gegen fremde Webseiten (CSRF): nur unsere eigene Seite setzt diesen Header
+            if self.headers.get("X-Requested-With") != "x2d":
+                return self._json(403, {"ok": False, "message": "forbidden"})
+            path, lang = self._route()
+            if path == "/api/plug/on":
+                ok, msg = ctrl.switch_on(lang)
+            elif path == "/api/plug/off":
+                ok, msg = ctrl.switch_off(lang)
+            else:
+                return self._json(404, {"ok": False, "message": "not found"})
+            self._json(200, {"ok": ok, "message": msg})
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log(f"[Web] Webinterface läuft auf http://127.0.0.1:{port}")
+
+
+# --------------------------------------------------------------------------
+def main():
+    if not CONFIG_FILE.exists():
+        sys.exit(f"Konfiguration fehlt: {CONFIG_FILE} (siehe config.ini.example)")
+    # Kommentare hinter Werten erlauben ("wert   # Kommentar"); ein # direkt im Wert ohne Leerzeichen davor bleibt erhalten
+    cfg = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=("#",))
+    cfg.read(CONFIG_FILE, encoding="utf-8")
+
+    pr = cfg["printer"]
+    pl = cfg["plug"]
+    ao = cfg["autooff"]
+    # Sprache der Pushover-Nachrichten (Webinterface: wählbar im Browser, Log: immer deutsch)
+    lang = (cfg.get("general", "language", fallback="de") or "de").strip().lower()
+    if lang not in ("de", "en"):
+        log(f"[Konfig] Unbekannte Sprache '{lang}', nehme 'de'.")
+        lang = "de"
+
+    plug = TasmotaPlug(pl.get("ip"), pl.get("user", "admin"), pl.get("password", ""))
+    printer = Printer(pr.get("ip"), pr.get("serial"), pr.get("access_code"))
+
+    notify = NoNotify()
+    if cfg.has_section("pushover") and cfg["pushover"].getboolean("enabled", False):
+        po = cfg["pushover"]
+        prios = {}
+        for key in DEFAULT_PRIOS:
+            if key in po:
+                try:
+                    v = int(po.get(key))
+                    if not -2 <= v <= 2:
+                        raise ValueError
+                    prios[key] = v
+                except ValueError:
+                    log(f"[Pushover] Ungültiger Wert für {key} ('{po.get(key)}'), "
+                        f"nehme Standard {DEFAULT_PRIOS[key]}.")
+        notify = Pushover(po.get("token"), po.get("user"), prios)
+        log("[Pushover] aktiviert – Prioritäten: " +
+            ", ".join(f"{k[5:]}={v}" for k, v in notify.prios.items()))
+
+    upgrade_ok = {x.strip() for x in
+                  ao.get("upgrade_ok_states", "IDLE, UPGRADE_SUCCESS").split(",") if x.strip()}
+
+    auto = AutoOff(
+        plug,
+        cooldown_temp=ao.getfloat("cooldown_temp", 50),
+        delay_min=ao.getfloat("delay_min", 30),
+        also_on_fail=ao.getboolean("also_on_fail", False),
+        dry_run=ao.getboolean("dry_run", True),
+        notify=notify,
+        upgrade_ok=upgrade_ok,
+        store=StateStore(os.environ.get("STATE_DIRECTORY")) if os.environ.get("STATE_DIRECTORY") else NoStore(),
+        lang=lang,
+    )
+    if not os.environ.get("STATE_DIRECTORY"):
+        log("[Status] Kein STATE_DIRECTORY gesetzt – Überwachung übersteht keinen Neustart.")
+    interval = ao.getint("log_interval_s", 60)
+
+    log(f"Start – Modus: {'TESTMODUS (schaltet nicht)' if auto.dry_run else 'SCHARF'}")
+    log(f"Firmware-Status, die als ruhig gelten: {', '.join(sorted(upgrade_ok))}")
+    try:
+        log(f"[Steckdose] erreichbar, Zustand: {plug.state()}")
+    except Exception as e:
+        log(f"[Steckdose] WARNUNG – nicht erreichbar: {e}")
+
+    ctrl = Controller(printer, plug, auto, notify)
+    if cfg.has_section("web") and cfg["web"].getboolean("enabled", False):
+        start_web(ctrl, cfg["web"].getint("port", 8088))
+
+    printer.start()
+    last_log = last_push = 0.0
+    try:
+        while True:
+            time.sleep(5)
+            now = time.time()
+            # Nur mit frischen Daten entscheiden (nicht nach Verbindungsabbruch)
+            if not printer.connected or now - printer.last_msg > 600:
+                auto.quiet_since = None
+                auto.confirm_at = None
+                continue
+            s = printer.snapshot()
+            with ctrl.lock:
+                auto.check(s, now, printer.last_msg, printer.push_all)
+
+            if now - last_log >= interval:
+                last_log = now
+                noz = "/".join(f"{t:.0f}" for t in s["nozzles"]) or "?"
+                log(f"{s['state']:8} {s['percent']}%  Schicht {s['layer']}/{s['layers']}  "
+                    f"Rest {s['remaining']} min  Düsen {noz} °C  Bett {s['bed']} °C  "
+                    f"FW {s['upgrade_status']}  Upload {s['upload_status']}  "
+                    f"Stufe {s['stg_cur']}  Job {s['job']}")
+            if now - last_push >= 300:
+                last_push = now
+                printer.push_all()
+    except KeyboardInterrupt:
+        log("Beendet.")
+
+
+if __name__ == "__main__":
+    main()

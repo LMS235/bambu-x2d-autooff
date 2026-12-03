@@ -1,0 +1,124 @@
+# Bambu Lab X2D Auto-Off
+
+Überwacht einen **Bambu Lab X2D** im lokalen Netz und schaltet eine **Tasmota-Steckdose** aus, sobald ein Druck fertig ist **und der Drucker gefahrlos ausgeschaltet werden kann**. Dazu gibt es ein kleines Webinterface (nur im LAN) und optionale Pushover-Benachrichtigungen.
+
+🇬🇧 [English version](README.md)
+
+> ⚠️ **Haftungsausschluss:** Dieses Projekt schaltet den Strom eines 3D-Druckers ab. Nutzung auf eigene Gefahr. Kein offizielles Projekt von Bambu Lab. Immer zuerst im Testmodus ausprobieren.
+
+---
+
+## Funktionen
+
+- **Drucker wird nur gelesen** – lokal per MQTT, ohne Cloud; außer einer Statusabfrage werden keine Befehle an den Drucker geschickt
+- **Sicheres Abschalten** – die Steckdose schaltet nur, wenn *alles* ruhig ist:
+  - ein Druck wurde beobachtet und der Drucker meldet `FINISH`
+  - kein Firmware-Update, kein Dateiupload, keine Kalibrierung oder andere Sonderaktion
+  - das AMS trocknet nicht, keine Heizung aktiv (alle Solltemperaturen 0)
+  - alle Düsen unter einer einstellbaren Temperatur (Standard 50 °C)
+  - dieser Zustand hält eine einstellbare Zeit an (Standard 30 min)
+  - direkt vor dem Schalten wird ein frischer Gesamtstatus abgefragt und erneut geprüft
+  - **unbekannte oder fehlende Werte verhindern das Abschalten** – im Zweifel bleibt der Drucker an
+- **Übersteht Neustarts** des Servers: der überwachte Druck wird gemerkt und nur fortgesetzt, wenn der Drucker noch genau diesen Auftrag meldet
+- **Schaltet nie ab**, nur weil der Drucker eingeschaltet wurde – nur nach einem Druck, den das Script gesehen hat
+- **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Restmenge, externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen, Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen
+- **Pushover** (optional) bei Druckende, Abbruch, Pause, Druckerfehlern und Abschalten – Priorität je Ereignis einstellbar
+- **Funktioniert mit jeder Tasmota-Steckdose** (getestet mit Delock 11826)
+- **Deutsch und Englisch**: Webinterface mit Umschalter DE|EN (Standard: Browsersprache), Pushover-Nachrichten in der Sprache aus der `config.ini` (`[general] language`). Das Systemlog (`journalctl`) ist nur auf Deutsch.
+
+## Getestet mit
+
+| Komponente | Version |
+|---|---|
+| Drucker | Bambu Lab X2D (2 Düsen, AMS 2 Pro, externe Spule) |
+| Steckdose | Delock 11826 (Tasmota) |
+| Server | Ubuntu 24.04 LTS, Python 3.12, nginx 1.24 |
+
+Andere Bambu-Modelle (X1, P1, A1, H2D …) nutzen dasselbe Protokoll und funktionieren eventuell, sind aber **nicht getestet**. Die Düsen-Zuordnung (Extruder 1 = linke Hauptdüse) und die externe Spule sind X2D-spezifisch.
+
+## Voraussetzungen am Drucker
+
+- Drucker und Server im selben Netz
+- IP-Adresse, Seriennummer und **LAN-Zugangscode** des Druckers (Display → Netzwerk)
+- Je nach Firmware sind für MQTT *LAN Only* + *Developer Mode* nötig. Im Test ging das Auslesen auch im Cloud-Modus.
+
+## Installation
+
+Alle Befehle als root.
+
+```bash
+# 1. Systembenutzer ohne Login
+useradd --system --no-create-home --shell /usr/sbin/nologin x2d
+
+# 2. Dateien
+mkdir /opt/x2d-printer
+cp x2d-autooff.py config.ini.example /opt/x2d-printer/
+cp tools/x2d-test.py /opt/x2d-printer/
+
+# 3. Python-Umgebung
+apt install -y python3-venv
+python3 -m venv /opt/x2d-printer/venv
+/opt/x2d-printer/venv/bin/pip install paho-mqtt requests
+
+# 4. Konfiguration
+cd /opt/x2d-printer
+cp config.ini.example config.ini
+vi config.ini                         # IPs, Seriennummer, Zugangscode, Steckdosen-Passwort
+chown -R root:root /opt/x2d-printer
+chown root:x2d config.ini && chmod 640 config.ini
+
+# 5. Dienst
+cp systemd/x2d-autooff.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now x2d-autooff
+journalctl -u x2d-autooff -f
+```
+
+### Erster Test (empfohlen)
+
+1. **Lesetest**: `cd /root && /opt/x2d-printer/venv/bin/python /opt/x2d-printer/x2d-test.py` zeigt, was der Drucker meldet, und schreibt `bambu_report.txt` (Seriennummer unkenntlich).
+2. **Testmodus**: `dry_run = true` lassen, einen Druck machen und im Log nach `TESTMODUS: Würde jetzt Steckdose AUSSCHALTEN` schauen.
+3. **Scharf schalten**: `dry_run = false`, dann `systemctl restart x2d-autooff`.
+
+## Konfiguration
+
+Siehe [`config.ini.example`](config.ini.example) – jede Option ist kommentiert. Nach jeder Änderung: `systemctl restart x2d-autooff`.
+
+### Pushover-Prioritäten
+
+| Schlüssel | Ereignis | Standard |
+|---|---|---|
+| `prio_finish` | Druck fertig | -1 |
+| `prio_off` | Steckdose ausgeschaltet | -1 |
+| `prio_delayed` | Abschalten verzögert (Firmware, AMS trocknet …) | -1 |
+| `prio_pause_user` | selbst pausiert | -1 |
+| `prio_testmode` | Testmodus: würde jetzt ausschalten | -1 |
+| `prio_failed` | Druck abgebrochen/fehlgeschlagen | 0 |
+| `prio_pause` | Pause wegen eines Problems | 0 |
+| `prio_hms` | schwere Druckermeldung (HMS) | 0 |
+| `prio_switch_error` | Steckdose nicht schaltbar | 0 |
+
+`-2` = keine Nachricht, `-1` = still, `0` = normal, `1` = hoch, `2` = Notfall.
+
+## Webinterface (optional)
+
+In der `config.ini` einschalten (`[web] enabled = true`). Es lauscht **nur auf 127.0.0.1**. Für den Zugriff im LAN nginx davorschalten – siehe [`nginx/x2d.conf.example`](nginx/x2d.conf.example) (HTTPS, Passwort, nur LAN). Die einzelnen Befehle (eigenes Zertifikat, Passwort, nginx, UFW) stehen in der [englischen README](README.md#web-interface-optional).
+
+**Diesen Port niemals im Router freigeben.**
+
+## Hinweise
+
+- **AMS-Trocknung**: Das AMS 2 Pro kann nicht eigenständig trocknen – wird der Drucker ausgeschaltet, endet die Trocknung. Das Script schaltet nicht ab, solange das AMS eine Trocknung meldet (`dry_time > 0`). *Die Erkennung ist am echten Gerät noch nicht bestätigt.*
+- **Log**: `journalctl -u x2d-autooff` (Zeitstempel in Serverzeit).
+- **Zustandsdatei**: `/var/lib/x2d-autooff/state.json` (zwei Schreibvorgänge pro Druck).
+
+## Danke
+
+- Bedeutung der Druckerstufen (`stg_cur`) aus dem Community-Projekt [ha-bambulab](https://github.com/greghesp/ha-bambulab).
+- Bambu Lab ist eine Marke des jeweiligen Inhabers. Dieses Projekt steht in keiner Verbindung zu Bambu Lab.
+
+## Lizenz
+
+Copyright (C) 2026 Florian Lamml
+
+Freie Software unter der **GNU General Public License Version 2** oder (nach Wahl) jeder späteren Version, siehe [LICENSE](LICENSE). Kurz gesagt: Jeder darf das Programm nutzen, verändern und weitergeben – auch kommerziell –, muss dabei aber den Copyright-Hinweis erhalten und veränderte Versionen ebenfalls unter der GPL mit Quellcode weitergeben. **Ohne jede Gewährleistung.**

@@ -1,0 +1,46 @@
+# Kopieren nach config.ini und ausfüllen / copy to config.ini and fill in:
+#   cp config.ini.example config.ini
+#   chown root:x2d config.ini && chmod 640 config.ini
+# Kommentare hinter Werten sind erlaubt (mit Leerzeichen vor dem #).
+
+[general]
+language = de            # Sprache der Pushover-Nachrichten: de | en / language of Pushover messages
+                         # (Webinterface: Umschalter DE|EN im Browser / web: DE|EN toggle in the browser)
+
+[printer]
+ip          = 192.168.1.50
+serial      = YOUR_PRINTER_SERIAL
+access_code = YOUR_ACCESS_CODE
+
+[plug]
+# Beliebige Steckdose mit Tasmota-Firmware / any plug running Tasmota
+ip       = 192.168.1.60
+user     = admin
+password =
+
+[autooff]
+dry_run        = true    # true = nur loggen, NICHT schalten / log only, do NOT switch
+cooldown_temp  = 50      # alle Düsen müssen darunter sein (°C) / all nozzles below (°C)
+delay_min      = 30      # so lange muss alles ruhig sein (min) / quiet time required (min)
+also_on_fail   = false   # auch nach Abbruch/Fehler ausschalten / also after failed/cancelled print
+log_interval_s = 300     # Statuszeile ins Log alle n Sekunden / status line every n seconds
+upgrade_ok_states = IDLE, UPGRADE_SUCCESS
+
+[pushover]
+enabled = false
+token   = YOUR_APP_TOKEN
+user    = YOUR_USER_KEY
+# -2 = keine/none, -1 = still/quiet, 0 = normal, 1 = hoch/high, 2 = Notfall/emergency
+prio_finish       = -1   # Druck fertig / print finished
+prio_off          = -1   # Steckdose ausgeschaltet / plug switched off
+prio_delayed      = -1   # Abschalten verzögert / switch-off delayed
+prio_pause_user   = -1   # selbst pausiert / paused by user
+prio_testmode     = -1   # Testmodus / dry run
+prio_failed       = 0    # Druck abgebrochen/fehlgeschlagen / print failed or cancelled
+prio_pause        = 0    # Pause wegen Problem / paused because of a problem
+prio_hms          = 0    # schwere Druckermeldung / serious printer error (HMS)
+prio_switch_error = 0    # Steckdose nicht schaltbar / plug could not be switched
+
+[web]
+enabled = false
+port    = 8088           # lauscht nur auf 127.0.0.1 / listens on 127.0.0.1 only

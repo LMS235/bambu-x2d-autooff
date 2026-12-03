@@ -1,0 +1,148 @@
+# Bambu Lab X2D Auto-Off
+
+Monitors a **Bambu Lab X2D** 3D printer over the local network and switches off a **Tasmota smart plug** once a print has finished **and the printer is safe to power off**. Includes a small, LAN-only web interface and optional Pushover notifications.
+
+🇩🇪 [Deutsche Version](README.de.md)
+
+> ⚠️ **Disclaimer:** This project cuts the power of a 3D printer. Use it at your own risk. It is not affiliated with or endorsed by Bambu Lab. Always test it in dry-run mode first.
+
+---
+
+## Features
+
+- **Read-only printer access** via local MQTT (no cloud, no commands sent to the printer except a status request)
+- **Safe auto-off** – the plug is switched off only when *everything* is quiet:
+  - a print was observed and the printer reports `FINISH`
+  - no firmware update, no file upload, no calibration or other special action
+  - no AMS drying, no heater active (all target temperatures 0)
+  - all nozzles below a configurable temperature (default 50 °C)
+  - this state lasts for a configurable time (default 30 min)
+  - a fresh full status is requested and checked right before switching
+  - **unknown or missing values block switching** – when in doubt, the printer stays on
+- **Survives restarts** of the server: the watched print is remembered and only resumed if the printer still reports the same job
+- **Never switches off** after merely powering the printer on – only after a print it has seen
+- **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots and remaining filament, external spool, fans, light, storage, Wi-Fi, AI features, printer errors, plug on/off – the *off* button uses the same safety checks
+- **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
+- **Works with any Tasmota plug** (tested with Delock 11826)
+- **German and English**: web interface with DE|EN toggle (defaults to the browser language), Pushover messages in the language set in `config.ini` (`[general] language`). The system log (`journalctl`) is German only.
+
+## Tested with
+
+| Component | Version |
+|---|---|
+| Printer | Bambu Lab X2D (2 nozzles, AMS 2 Pro, external spool) |
+| Plug | Delock 11826 (Tasmota) |
+| Server | Ubuntu 24.04 LTS, Python 3.12, nginx 1.24 |
+
+Other Bambu models (X1, P1, A1, H2D …) use the same protocol and may work, but are **not tested**. The nozzle mapping (extruder 1 = left/main nozzle) and the external spool handling are specific to the X2D.
+
+## Requirements on the printer
+
+- Printer and server in the same network
+- Printer IP, serial number and **LAN access code** (printer display → network settings)
+- Depending on firmware, *LAN Only* + *Developer Mode* may be required for MQTT access. In our tests reading the status also worked in cloud mode.
+
+## Installation
+
+All commands as root.
+
+```bash
+# 1. System user without login
+useradd --system --no-create-home --shell /usr/sbin/nologin x2d
+
+# 2. Files
+mkdir /opt/x2d-printer
+cp x2d-autooff.py config.ini.example /opt/x2d-printer/
+cp tools/x2d-test.py /opt/x2d-printer/
+
+# 3. Python environment
+apt install -y python3-venv
+python3 -m venv /opt/x2d-printer/venv
+/opt/x2d-printer/venv/bin/pip install paho-mqtt requests
+
+# 4. Configuration
+cd /opt/x2d-printer
+cp config.ini.example config.ini
+vi config.ini                         # IPs, serial, access code, plug password
+chown -R root:root /opt/x2d-printer
+chown root:x2d config.ini && chmod 640 config.ini
+
+# 5. Service
+cp systemd/x2d-autooff.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now x2d-autooff
+journalctl -u x2d-autooff -f
+```
+
+### First test (recommended)
+
+1. **Read-only test**: `cd /root && /opt/x2d-printer/venv/bin/python /opt/x2d-printer/x2d-test.py` shows what the printer reports and writes `bambu_report.txt` (serial masked).
+2. **Dry run**: keep `dry_run = true`, do one print and check the log for `TESTMODUS: Würde jetzt Steckdose AUSSCHALTEN`.
+3. **Go live**: set `dry_run = false`, `systemctl restart x2d-autooff`.
+
+## Configuration
+
+See [`config.ini.example`](config.ini.example) – every option is commented. After each change: `systemctl restart x2d-autooff`.
+
+### Pushover priorities
+
+| Key | Event | Default |
+|---|---|---|
+| `prio_finish` | print finished | -1 |
+| `prio_off` | plug switched off | -1 |
+| `prio_delayed` | switch-off delayed (firmware, AMS drying …) | -1 |
+| `prio_pause_user` | paused by user | -1 |
+| `prio_testmode` | dry run: would switch off now | -1 |
+| `prio_failed` | print failed or cancelled | 0 |
+| `prio_pause` | paused because of a problem | 0 |
+| `prio_hms` | serious printer error (HMS) | 0 |
+| `prio_switch_error` | plug could not be switched | 0 |
+
+`-2` = no message, `-1` = quiet, `0` = normal, `1` = high, `2` = emergency.
+
+## Web interface (optional)
+
+Enable it in `config.ini` (`[web] enabled = true`). It listens on **127.0.0.1 only**. To use it from your LAN, put nginx in front of it – see [`nginx/x2d.conf.example`](nginx/x2d.conf.example) (HTTPS, password, LAN-only):
+
+```bash
+# self-signed certificate for your server IP / hostname (not a CA)
+IP=192.168.1.40
+mkdir -p /etc/nginx/x2d-ssl
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -keyout /etc/nginx/x2d-ssl/x2d.key -out /etc/nginx/x2d-ssl/x2d.crt \
+  -subj "/CN=$(hostname)" -extensions v3_req \
+  -addext "subjectAltName=IP:$IP,DNS:$(hostname)" -addext "extendedKeyUsage=serverAuth"
+chmod 600 /etc/nginx/x2d-ssl/x2d.key
+
+# password
+printf 'USER:%s\n' "$(openssl passwd -apr1)" > /etc/nginx/x2d.htpasswd
+chown root:www-data /etc/nginx/x2d.htpasswd && chmod 640 /etc/nginx/x2d.htpasswd
+
+cp nginx/x2d.conf.example /etc/nginx/sites-available/x2d   # adjust LAN subnet!
+ln -s /etc/nginx/sites-available/x2d /etc/nginx/sites-enabled/x2d
+nginx -t && systemctl reload nginx
+
+# firewall: LAN only
+ufw allow from 192.168.1.0/24 to any port 444 proto tcp comment 'X2D web interface'
+```
+
+**Never forward this port on your router.**
+
+## Notes
+
+- **AMS drying**: the AMS 2 Pro cannot dry on its own – drying stops when the printer is switched off. The script does not switch off while the AMS reports drying (`dry_time > 0`). *Detection of drying has not yet been verified on a real device.*
+- **Log**: `journalctl -u x2d-autooff` (timestamps in server time).
+- **State file**: `/var/lib/x2d-autooff/state.json` (written twice per print).
+
+## Credits
+
+- Meaning of the printer stage numbers (`stg_cur`) taken from the community project [ha-bambulab](https://github.com/greghesp/ha-bambulab).
+- Bambu Lab is a trademark of its respective owner. This project is not affiliated with Bambu Lab.
+
+## License
+
+Copyright (C) 2026 Florian Lamml
+
+This program is free software; you can redistribute it and/or modify it under the terms of the **GNU General Public License** as published by the Free Software Foundation; either **version 2** of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+This program is distributed in the hope that it will be useful, but **WITHOUT ANY WARRANTY**; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
