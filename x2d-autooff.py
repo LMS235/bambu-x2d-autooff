@@ -31,6 +31,7 @@ Start:         ./venv/bin/python x2d-autooff.py
 """
 
 import configparser
+import hashlib
 import json
 import os
 import ssl
@@ -253,15 +254,27 @@ def to_int(value, default=None):
 # --------------------------------------------------------------------------
 class TasmotaPlug:
     def __init__(self, ip, user, password, timeout=5):
+        self.host = ip
         self.url = f"http://{ip}/cm"
         self.auth = {"user": user, "password": password} if password else {}
         self.timeout = timeout
 
     def _cmd(self, command):
-        r = requests.get(self.url, params={**self.auth, "cmnd": command},
-                         timeout=self.timeout)
-        r.raise_for_status()
-        data = r.json()
+        # Fehlermeldungen von requests enthalten die komplette URL samt Passwort –
+        # deshalb nie weiterreichen, sondern durch eine eigene Meldung ersetzen.
+        try:
+            r = requests.get(self.url, params={**self.auth, "cmnd": command},
+                             timeout=self.timeout)
+            r.raise_for_status()
+            data = r.json()
+        except requests.exceptions.HTTPError as e:
+            raise RuntimeError(f"HTTP {e.response.status_code} von {self.host}") from None
+        except requests.exceptions.Timeout:
+            raise RuntimeError(f"Zeitüberschreitung bei {self.host}") from None
+        except requests.exceptions.RequestException as e:
+            raise RuntimeError(f"keine Verbindung zu {self.host} ({type(e).__name__})") from None
+        except ValueError:
+            raise RuntimeError(f"ungültige Antwort von {self.host}") from None
         if "WARNING" in data:
             raise RuntimeError(f"Tasmota: {data['WARNING']} (Passwort prüfen)")
         return data
@@ -330,8 +343,13 @@ class NoNotify:
 # Drucker (MQTT, nur lesen)
 # --------------------------------------------------------------------------
 class Printer:
-    def __init__(self, ip, serial, access_code):
+    def __init__(self, ip, serial, access_code, fingerprint=None):
         self.ip = ip
+        # Optional: SHA-256 des Drucker-Zertifikats. Ist es gesetzt, werden nur Daten
+        # von genau diesem Gerät akzeptiert (Schutz gegen ein vorgetäuschtes Gerät im LAN).
+        self.fingerprint = (fingerprint or "").replace(":", "").strip().lower() or None
+        self.trusted = False
+        self._fp_logged = False
         self.serial = serial
         self.state = {}
         self.lock = threading.Lock()
@@ -354,6 +372,24 @@ class Printer:
         if rc.is_failure:
             log(f"[Drucker] Verbindung abgelehnt: {rc}")
             return
+        try:
+            der = client.socket().getpeercert(binary_form=True)
+            fp = hashlib.sha256(der).hexdigest()
+        except Exception as e:
+            fp = None
+            log(f"[Drucker] Zertifikat nicht lesbar: {type(e).__name__}")
+        if self.fingerprint:
+            if fp != self.fingerprint:
+                log("[Drucker] WARNUNG: Zertifikat passt NICHT zum hinterlegten Fingerabdruck – "
+                    "Verbindung wird ignoriert.")
+                self.trusted = False
+                client.disconnect()
+                return
+        elif fp and not self._fp_logged:
+            self._fp_logged = True
+            log(f"[Drucker] Zertifikat-Fingerabdruck (SHA-256): {fp} – "
+                "optional als tls_fingerprint in config.ini eintragen.")
+        self.trusted = True
         log(f"[Drucker] Verbunden mit {self.ip}")
         self.connected = True
         client.subscribe(f"device/{self.serial}/report")
@@ -363,8 +399,11 @@ class Printer:
         if self.connected:
             log(f"[Drucker] Verbindung getrennt ({rc}) – Drucker aus? Versuche erneut ...")
         self.connected = False
+        self.trusted = False
 
     def _on_message(self, client, userdata, msg):
+        if not self.trusted:
+            return
         try:
             data = json.loads(msg.payload)
         except ValueError:
@@ -873,6 +912,10 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:d
 </main>
 <script>
 const $=id=>document.getElementById(id);let busy=false,last=null;
+// Alles, was vom Drucker kommt, als Text behandeln (Schutz vor eingeschleustem HTML/JS)
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const col=c=>/^[0-9A-Fa-f]{6}$/.test(c||"")?c:"888888";
+const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
@@ -947,17 +990,17 @@ function render(d){
   if(e.toDateString()!==today.toDateString())t=(e.toDateString()===new Date(today.getTime()+864e5).toDateString()?L.tomorrow:e.toLocaleDateString(L.loc)+" ")+t;
   $("eta").textContent=t;$("etarow").style.display=""}else $("etarow").style.display="none";
  $("stage").textContent=(active&&s.stage_text)?(L.now+": "+s.stage_text):"";
- const E=(s.hms||[]).map(h=>`<div class="e"><span class="lvl${h.level}">${L.lvl[h.level]||L.msgword}</span> · <b>HMS_${h.code}</b></div>`);
+ const E=(s.hms||[]).map(h=>`<div class="e"><span class="lvl${n0(h.level)}">${L.lvl[h.level]||L.msgword}</span> · <b>HMS_${esc(h.code)}</b></div>`);
  if(s.print_error){const c=(s.print_error>>>0).toString(16).toUpperCase().padStart(8,"0");E.push(`<div class="e"><b>${L.printerr} ${c.slice(0,4)}_${c.slice(4)}</b></div>`)}
  $("errbox").style.display=E.length?"":"none";$("errs").innerHTML=E.join("")+(E.length?`<div class="e"><small>${L.lookup}</small></div>`:"");
  const T=[],n=s.nozzles||[];
  const ninfo=id=>{const x=(s.nozzle_info||[]).find(z=>z.id===id);if(!x)return"";
-  const typ=L.ntype[String(x.type).slice(0,2)]||x.type;return `${num(+x.diameter,1)} mm · ${typ}`};
+  const typ=L.ntype[String(x.type).slice(0,2)]||x.type;return `${num(+x.diameter||0,1)} mm · ${typ}`};
  // X2D: Extruder 1 = linke Düse (Hauptdüse, AMS), Extruder 0 = rechte Düse
  if(n.length===2){T.push([L.nl,n[1],ninfo(1),active&&s.active_extruder===1],[L.nr,n[0],ninfo(0),active&&s.active_extruder===0])}
  else n.forEach(t=>T.push([L.nz,t,"",false]));
  T.push([L.bed,s.bed,"",false]);if(s.chamber!=null)T.push([L.chamber,s.chamber,"",false]);
- $("temps").innerHTML=T.map(([nm,v,sub,a])=>`<div class="t ${a?"act":""}"><small>${nm}${a?" · "+L.printing:""}</small><b>${v==null?"–":Math.round(v)+" °C"}</b>${sub?`<span class="sub">${sub}</span>`:""}</div>`).join("");
+ $("temps").innerHTML=T.map(([nm,v,sub,a])=>`<div class="t ${a?"act":""}"><small>${esc(nm)}${a?" · "+esc(L.printing):""}</small><b>${n0(v)==null?"–":Math.round(v)+" °C"}</b>${sub?`<span class="sub">${esc(sub)}</span>`:""}</div>`).join("");
  const spd=L.speeds[s.speed_level];const f=s.fans||{},fp=v=>v==null?"–":v+" %";
  const gb=kb=>num(kb/1048576,1)+" GB";
  const w=parseInt(s.wifi);const wq=isNaN(w)?"":(w>=-60?L.wq[0]:w>=-70?L.wq[1]:L.wq[2]);
@@ -968,11 +1011,11 @@ function render(d){
  if(s.light)R.push([L.light,s.light==="on"?L.lon:s.light==="off"?L.loff:s.light]);
  if(s.sd_total_kb)R.push([L.sd,`${gb(s.sd_free_kb)} ${L.free} ${gb(s.sd_total_kb)}`]);else if(s.sdcard===false)R.push([L.sd,L.none]);
  if(s.wifi)R.push([L.wifi,s.wifi+(wq?` (${wq})`:"")]);
- const pills=Object.keys(L.ain).filter(k=>ai[k]!=null).map(k=>`<span class="pill ${ai[k]?"on":"off"}">${L.ain[k]} ${ai[k]?L.lon:L.loff}</span>`).join("");
- $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${a}</span><span style="text-align:right">${b}</span></div>`).join("")
-  +(pills?`<div class="row" style="display:block"><span>${L.ai}${sens?` · ${L.sens} ${sens}`:""}</span><div style="margin-top:4px">${pills}</div></div>`:"");
+ const pills=Object.keys(L.ain).filter(k=>ai[k]!=null).map(k=>`<span class="pill ${ai[k]?"on":"off"}">${esc(L.ain[k])} ${ai[k]?L.lon:L.loff}</span>`).join("");
+ $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><span style="text-align:right">${esc(b)}</span></div>`).join("")
+  +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div style="margin-top:4px">${pills}</div></div>`:"");
  $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
- const tile=(t,on)=>`<div class="tray ${on?"now":""}"><div class="chip" style="background:${t.type?"#"+(t.color||"888888"):"transparent"}"></div>${t.type||L.empty}<br><small>${t.name||""}</small>${(t.type&&t.remain!=null&&t.remain>=0)?`<div class="rem"><div style="width:${t.remain}%"></div></div><small>${t.remain} %</small>`:""}</div>`;
+ const tile=(t,on)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}"><div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small>${r} %</small>`:""}</div>`};
  // Aktiven Slot nur während eines Drucks markieren (danach meldet der Drucker "nichts geladen")
  const tn=active?String(s.tray_now):"";
  $("trays").innerHTML=(s.trays||[]).map(t=>tile(t,String(t.slot)===tn&&!["254","255"].includes(tn))).join("");
@@ -1160,7 +1203,8 @@ def main():
         lang = "de"
 
     plug = TasmotaPlug(pl.get("ip"), pl.get("user", "admin"), pl.get("password", ""))
-    printer = Printer(pr.get("ip"), pr.get("serial"), pr.get("access_code"))
+    printer = Printer(pr.get("ip"), pr.get("serial"), pr.get("access_code"),
+                      fingerprint=pr.get("tls_fingerprint", ""))
 
     notify = NoNotify()
     if cfg.has_section("pushover") and cfg["pushover"].getboolean("enabled", False):

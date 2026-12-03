@@ -146,6 +146,14 @@ ufw allow from 192.168.1.0/24 to any port 444 proto tcp comment 'X2D web interfa
 
 **Never forward this port on your router.**
 
+## Security notes
+
+- Runs as an unprivileged system user with systemd sandboxing; only reads the printer.
+- The web interface listens on 127.0.0.1 only; expose it through nginx with HTTPS, a password and a LAN-only allow list. All data shown from the printer is treated as text (no HTML injection).
+- Passwords never appear in logs, Pushover messages or the web page.
+- **Printer certificate pinning (recommended):** Bambu printers use a self-signed certificate, so it cannot be verified the usual way. On first start the log shows its SHA-256 fingerprint – copy it to `tls_fingerprint` in `config.ini`. Afterwards only that printer is accepted, so a fake device in your LAN cannot trick the script into switching off.
+- **Tasmota uses plain HTTP.** Anyone in your LAN who can sniff traffic could see the plug password and switch the plug directly. Keep the plug in a trusted network (or a separate IoT VLAN).
+
 ## Notes
 
 - **AMS drying**: the AMS 2 Pro cannot dry on its own – drying stops when the printer is switched off. The script does not switch off while the AMS reports drying (`dry_time > 0`). *Detection of drying has not yet been verified on a real device.*

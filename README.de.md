@@ -124,6 +124,14 @@ In der `config.ini` einschalten (`[web] enabled = true`). Es lauscht **nur auf 1
 
 **Diesen Port niemals im Router freigeben.**
 
+## Sicherheitshinweise
+
+- Läuft als eigener Systembenutzer ohne Rechte mit systemd-Absicherung; der Drucker wird nur gelesen.
+- Das Webinterface lauscht nur auf 127.0.0.1; ins LAN bringt es nginx mit HTTPS, Passwort und Beschränkung aufs Heimnetz. Alle Druckerdaten werden als Text angezeigt (kein Einschleusen von HTML).
+- Passwörter erscheinen nie im Log, in Pushover-Nachrichten oder auf der Webseite.
+- **Drucker-Zertifikat festlegen (empfohlen):** Bambu-Drucker nutzen ein selbstsigniertes Zertifikat, das sich nicht auf dem üblichen Weg prüfen lässt. Beim ersten Start steht der SHA-256-Fingerabdruck im Log – als `tls_fingerprint` in die `config.ini` eintragen. Danach wird nur noch genau dieser Drucker akzeptiert, ein vorgetäuschtes Gerät im LAN kann das Script nicht zum Abschalten bringen.
+- **Tasmota nutzt unverschlüsseltes HTTP.** Wer im LAN mitlesen kann, sieht das Steckdosen-Passwort und könnte die Steckdose direkt schalten. Die Steckdose gehört daher in ein vertrauenswürdiges Netz (oder ein eigenes IoT-VLAN).
+
 ## Hinweise
 
 - **AMS-Trocknung**: Das AMS 2 Pro kann nicht eigenständig trocknen – wird der Drucker ausgeschaltet, endet die Trocknung. Das Script schaltet nicht ab, solange das AMS eine Trocknung meldet (`dry_time > 0`). *Die Erkennung ist am echten Gerät noch nicht bestätigt.*

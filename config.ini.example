@@ -11,6 +11,10 @@ language = de            # Sprache der Pushover-Nachrichten: de | en / language 
 ip          = 192.168.1.50
 serial      = YOUR_PRINTER_SERIAL
 access_code = YOUR_ACCESS_CODE
+# Optional: SHA-256-Fingerabdruck des Drucker-Zertifikats (steht beim ersten Start im Log).
+# Gesetzt = Daten werden nur von genau diesem Drucker angenommen.
+# Optional: SHA-256 fingerprint of the printer certificate (shown in the log on first start).
+tls_fingerprint =
 
 [plug]
 # Beliebige Steckdose mit Tasmota-Firmware / any plug running Tasmota
