@@ -895,7 +895,7 @@ h1{font-size:20px;margin:0 0 2px}.sub{color:var(--mut);font-size:13px}
 .lang button.sel{background:var(--acc);color:#fff}
 @keyframes spin{to{transform:rotate(360deg)}}.spin svg{animation:spin .8s linear infinite}.lang button svg{display:block}.lang button{display:flex;align-items:center;min-height:28px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
-.row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.row span:first-child{color:var(--mut)}
+.row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.row>span:first-child{color:var(--mut)}
 .state{font-size:22px;font-weight:600}.job{color:var(--mut);word-break:break-all}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0 4px}.bar>div{height:100%;background:var(--acc);width:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
