@@ -913,7 +913,8 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:d
 .card.err{border-color:var(--bad)}.e{padding:6px 0;border-top:1px solid var(--line)}.e:first-child{border-top:0}
 .e b{color:var(--bad)}.e small{color:var(--mut)}.e .lvl4{color:var(--mut)}.e .lvl3{color:var(--warn)}
 .t .sub{display:block;color:var(--mut);font-size:12px;margin-top:2px}.t.act{outline:2px solid var(--acc)}
-.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);margin:2px 4px 2px 0}
+.pills{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:8px}
+.pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
 .pill.on{border-color:var(--acc);color:var(--acc)}.pill.off{color:var(--mut)}
 .rem{height:4px;background:var(--line);border-radius:2px;margin:6px 4px 0;overflow:hidden}.rem>div{height:100%;background:var(--acc)}
 </style></head><body><main>
@@ -1056,7 +1057,7 @@ function render(d){
  if(s.wifi)R.push([L.wifi,s.wifi+(wq?` (${wq})`:"")]);
  const pills=Object.keys(L.ain).filter(k=>ai[k]!=null).map(k=>`<span class="pill ${ai[k]?"on":"off"}">${esc(L.ain[k])} ${ai[k]?L.lon:L.loff}</span>`).join("");
  $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><span style="text-align:right">${esc(b)}</span></div>`).join("")
-  +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div style="margin-top:4px">${pills}</div></div>`:"");
+  +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div class="pills">${pills}</div></div>`:"");
  $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
  const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small>${r} %</small>`:""}</div>`};
  // Markierung je Düse: L/R = in dieser Düse geladen, grüner Rahmen = druckt gerade (nur während eines Drucks)
