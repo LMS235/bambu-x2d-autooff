@@ -115,6 +115,7 @@ See [`config.ini.example`](config.ini.example) – every option is commented. Af
 | `prio_pause` | paused because of a problem | 0 |
 | `prio_hms` | serious printer error (HMS) | 0 |
 | `prio_switch_error` | plug could not be switched | 0 |
+| `prio_cert` | printer certificate does not match `tls_fingerprint` | 0 |
 
 `-2` = no message, `-1` = quiet, `0` = normal, `1` = high, `2` = emergency.
 

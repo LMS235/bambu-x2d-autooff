@@ -115,6 +115,7 @@ Siehe [`config.ini.example`](config.ini.example) – jede Option ist kommentiert
 | `prio_pause` | Pause wegen eines Problems | 0 |
 | `prio_hms` | schwere Druckermeldung (HMS) | 0 |
 | `prio_switch_error` | Steckdose nicht schaltbar | 0 |
+| `prio_cert` | Drucker-Zertifikat passt nicht zu `tls_fingerprint` | 0 |
 
 `-2` = keine Nachricht, `-1` = still, `0` = normal, `1` = hoch, `2` = Notfall.
 

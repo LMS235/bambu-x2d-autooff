@@ -44,6 +44,7 @@ prio_failed       = 0    # Druck abgebrochen/fehlgeschlagen / print failed or ca
 prio_pause        = 0    # Pause wegen Problem / paused because of a problem
 prio_hms          = 0    # schwere Druckermeldung / serious printer error (HMS)
 prio_switch_error = 0    # Steckdose nicht schaltbar / plug could not be switched
+prio_cert         = 0    # Drucker-Zertifikat passt nicht / printer certificate mismatch
 
 [web]
 enabled = false
