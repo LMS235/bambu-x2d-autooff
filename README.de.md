@@ -1,6 +1,10 @@
 # Bambu Lab X2D Auto-Off
 
-Überwacht einen **Bambu Lab X2D** im lokalen Netz und schaltet eine **Tasmota-Steckdose** aus, sobald ein Druck fertig ist **und der Drucker gefahrlos ausgeschaltet werden kann**. Dazu gibt es ein kleines Webinterface (nur im LAN) und optionale Pushover-Benachrichtigungen.
+Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
+
+- **Live-Webinterface** (Deutsch/Englisch, hell/dunkel) – Fortschritt, „Fertig um“, Temperaturen, Düsen, AMS und externe Spule, Druckermeldungen – mit **Ein/Aus-Schalter** für die Steckdose
+- **Sicheres automatisches Abschalten** über eine **Tasmota-Steckdose** nach dem Druck – erst wenn der Drucker abgekühlt ist und wirklich nichts mehr tut, nie während eines Firmware-Updates oder einer AMS-Trocknung
+- Optionale **Pushover-Benachrichtigungen** bei fertigen, abgebrochenen oder pausierten Drucken
 
 🇬🇧 [English version](README.md)
 

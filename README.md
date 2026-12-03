@@ -1,6 +1,10 @@
 # Bambu Lab X2D Auto-Off
 
-Monitors a **Bambu Lab X2D** 3D printer over the local network and switches off a **Tasmota smart plug** once a print has finished **and the printer is safe to power off**. Includes a small, LAN-only web interface and optional Pushover notifications.
+Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
+
+- **Live web dashboard** (German/English, light/dark) – progress, ETA, temperatures, nozzles, AMS and external spool, printer errors – with a smart-plug **on/off switch**
+- **Safe automatic power-off** via a **Tasmota smart plug** after printing – only once the printer has cooled down and is really idle, never during firmware updates or AMS drying
+- Optional **Pushover notifications** for finished, failed or paused prints
 
 🇩🇪 [Deutsche Version](README.de.md)
 
