@@ -807,16 +807,19 @@ WEB_PAGE = r"""<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>X2D</title>
+<script>try{var t=localStorage.getItem("x2d_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
-:root{--bg:#f4f4f2;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--line:#e2e2de;--acc:#2f6f4f;--warn:#a3541c;--bad:#a12d2d}
-@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#20201e;--fg:#ececea;--mut:#9a9a94;--line:#33332f;--acc:#5fae84;--warn:#e08a4c;--bad:#e06a6a}}
+:root{--bg:#f4f4f2;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--line:#e2e2de;--acc:#2f6f4f;--warn:#a3541c;--bad:#a12d2d;color-scheme:light}
+:root[data-theme=dark]{--bg:#161615;--card:#20201e;--fg:#ececea;--mut:#9a9a94;--line:#33332f;--acc:#5fae84;--warn:#e08a4c;--bad:#e06a6a;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#161615;--card:#20201e;--fg:#ececea;--mut:#9a9a94;--line:#33332f;--acc:#5fae84;--warn:#e08a4c;--bad:#e06a6a;color-scheme:dark}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
-.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-h1{font-size:20px;margin:0 0 2px}.sub{color:var(--mut);font-size:13px;margin-bottom:18px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.toggles{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+h1{font-size:20px;margin:0 0 2px}.sub{color:var(--mut);font-size:13px}
 .lang{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
 .lang button{padding:4px 10px;border:0;border-radius:0;font-size:13px;background:var(--card);color:var(--mut)}
-.lang button.sel{background:var(--acc);color:#fff}
+.lang button.sel{background:var(--acc);color:#fff}.lang button svg{display:block}.lang button{display:flex;align-items:center;min-height:28px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
 .row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.row span:first-child{color:var(--mut)}
 .state{font-size:22px;font-weight:600}.job{color:var(--mut);word-break:break-all}
@@ -839,7 +842,8 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:d
 .rem{height:4px;background:var(--line);border-radius:2px;margin:6px 4px 0;overflow:hidden}.rem>div{height:100%;background:var(--acc)}
 </style></head><body><main>
 <div class="head"><div><h1>Bambu Lab X2D</h1><div class="sub" id="sub">…</div></div>
-<div class="lang"><button id="lde">DE</button><button id="len">EN</button></div></div>
+<div class="toggles"><div class="lang"><button id="tauto"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/></svg></button><button id="tlight"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button id="tdark"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></div>
+<div class="lang"><button id="lde">DE</button><button id="len">EN</button></div></div></div>
 
 <div class="card"><div class="plug">
  <div><div class="auto" data-t="plug">Steckdose</div><div class="pstate" id="plug">–</div></div>
@@ -883,7 +887,7 @@ const I={
   light:"Kammerlicht",lon:"an",loff:"aus",sd:"SD-Karte",free:"frei von",none:"keine",wifi:"WLAN-Signal",wq:["gut","ok","schwach"],
   ai:"KI-Funktionen",sens:"Empfindlichkeit",sensv:{low:"niedrig",medium:"mittel",high:"hoch"},
   ain:{spaghetti_detector:"Spaghetti-Erkennung",first_layer_inspector:"Erstschicht-Prüfung",buildplate_marker_detector:"Druckplatten-Erkennung",printing_monitor:"Drucküberwachung",allow_skip_parts:"Teile überspringen"},
-  rh:"% rF",empty:"leer",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler"},
+  rh:"% rF",empty:"leer",light_t:"Hell",dark_t:"Dunkel",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler"},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
@@ -897,15 +901,23 @@ const I={
   light:"Chamber light",lon:"on",loff:"off",sd:"SD card",free:"free of",none:"none",wifi:"Wi-Fi signal",wq:["good","ok","weak"],
   ai:"AI features",sens:"sensitivity",sensv:{low:"low",medium:"medium",high:"high"},
   ain:{spaghetti_detector:"Spaghetti detection",first_layer_inspector:"First layer inspection",buildplate_marker_detector:"Build plate detection",printing_monitor:"Print monitoring",allow_skip_parts:"Skip parts"},
-  rh:"% RH",empty:"empty",confirm:"Really switch off the printer? (only if everything is quiet)",error:"Error"}};
+  rh:"% RH",empty:"empty",light_t:"Light",dark_t:"Dark",auto_t:"Automatic (follow device)",confirm:"Really switch off the printer? (only if everything is quiet)",error:"Error"}};
 // Sprache: gespeicherte Wahl, sonst Browsersprache
 let lang;try{lang=localStorage.getItem("x2d_lang")}catch(e){}
 if(lang!=="de"&&lang!=="en")lang=(navigator.language||"").toLowerCase().startsWith("de")?"de":"en";
 let L=I[lang];
 function setLang(l){lang=l;L=I[l];try{localStorage.setItem("x2d_lang",l)}catch(e){}
  document.documentElement.lang=l;$("lde").className=l==="de"?"sel":"";$("len").className=l==="en"?"sel":"";
- document.querySelectorAll("[data-t]").forEach(el=>{el.textContent=L[el.dataset.t]});$("msg").textContent="";load()}
+ document.querySelectorAll("[data-t]").forEach(el=>{el.textContent=L[el.dataset.t]});$("msg").textContent="";
+ [["tauto",L.auto_t],["tlight",L.light_t],["tdark",L.dark_t]].forEach(([id,t])=>{$(id).title=t;$(id).setAttribute("aria-label",t)});load()}
 $("lde").onclick=()=>setLang("de");$("len").onclick=()=>setLang("en");
+// Design: auto (Gerät) | light | dark – Wahl wird im Browser gemerkt
+let theme;try{theme=localStorage.getItem("x2d_theme")}catch(e){}
+if(theme!=="light"&&theme!=="dark")theme="auto";
+function setTheme(t){theme=t;try{localStorage.setItem("x2d_theme",t)}catch(e){}
+ if(t==="auto")delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
+ $("tauto").className=t==="auto"?"sel":"";$("tlight").className=t==="light"?"sel":"";$("tdark").className=t==="dark"?"sel":""}
+$("tauto").onclick=()=>setTheme("auto");$("tlight").onclick=()=>setTheme("light");$("tdark").onclick=()=>setTheme("dark");
 const num=(v,d)=>v.toLocaleString(L.loc,{minimumFractionDigits:d,maximumFractionDigits:d});
 function fmtMin(m){if(m==null)return"–";m=+m;const h=Math.floor(m/60);return h?h+" h "+(m%60)+" min":m+" min"}
 async function load(){
@@ -976,7 +988,7 @@ async function sw(what){
  catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}
  busy=false;load()}
 $("btnOn").onclick=()=>sw("on");$("btnOff").onclick=()=>sw("off");
-setLang(lang);setInterval(load,5000);
+setTheme(theme);setLang(lang);setInterval(load,5000);
 </script></body></html>"""
 
 

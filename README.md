@@ -8,6 +8,19 @@ Monitors a **Bambu Lab X2D** 3D printer over the local network and switches off 
 
 ---
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/dashboard-en.png" alt="Web interface while printing (light)" width="62%">
+  &nbsp;
+  <img src="docs/screenshots/dashboard-de-mobile.png" alt="Web interface on a phone, German, dark" width="30%">
+</p>
+<p>
+  <img src="docs/screenshots/finished-en.png" alt="Print finished – automatic switch-off counting down" width="62%">
+</p>
+
+*Demo data. Left: printing, the switch-off button is locked with the reasons shown. Right: phone, German, dark mode. Bottom: print finished, automation counting down to switch-off.*
+
 ## Features
 
 - **Read-only printer access** via local MQTT (no cloud, no commands sent to the printer except a status request)
@@ -24,6 +37,7 @@ Monitors a **Bambu Lab X2D** 3D printer over the local network and switches off 
 - **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots and remaining filament, external spool, fans, light, storage, Wi-Fi, AI features, printer errors, plug on/off – the *off* button uses the same safety checks
 - **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
 - **Works with any Tasmota plug** (tested with Delock 11826)
+- **Light / dark / automatic** design (follows the device by default), switchable in the web interface
 - **German and English**: web interface with DE|EN toggle (defaults to the browser language), Pushover messages in the language set in `config.ini` (`[general] language`). The system log (`journalctl`) is German only.
 
 ## Tested with

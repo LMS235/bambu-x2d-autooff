@@ -8,6 +8,19 @@
 
 ---
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/dashboard-en.png" alt="Webinterface während des Drucks (hell, Englisch)" width="62%">
+  &nbsp;
+  <img src="docs/screenshots/dashboard-de-mobile.png" alt="Webinterface am Handy, Deutsch, dunkel" width="30%">
+</p>
+<p>
+  <img src="docs/screenshots/finished-en.png" alt="Druck fertig – Automatik zählt bis zum Abschalten herunter" width="62%">
+</p>
+
+*Demo-Daten. Links: Druck läuft, der Aus-Knopf ist gesperrt und nennt die Gründe. Rechts: Handy, Deutsch, dunkles Design. Unten: Druck fertig, die Automatik zählt bis zum Abschalten herunter.*
+
 ## Funktionen
 
 - **Drucker wird nur gelesen** – lokal per MQTT, ohne Cloud; außer einer Statusabfrage werden keine Befehle an den Drucker geschickt
@@ -24,6 +37,7 @@
 - **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Restmenge, externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen, Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen
 - **Pushover** (optional) bei Druckende, Abbruch, Pause, Druckerfehlern und Abschalten – Priorität je Ereignis einstellbar
 - **Funktioniert mit jeder Tasmota-Steckdose** (getestet mit Delock 11826)
+- **Hell / Dunkel / Automatisch** (Standard: wie das Gerät), im Webinterface umschaltbar
 - **Deutsch und Englisch**: Webinterface mit Umschalter DE|EN (Standard: Browsersprache), Pushover-Nachrichten in der Sprache aus der `config.ini` (`[general] language`). Das Systemlog (`journalctl`) ist nur auf Deutsch.
 
 ## Getestet mit
