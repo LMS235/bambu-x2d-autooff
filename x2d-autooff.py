@@ -140,6 +140,7 @@ MSG = {
     "stage_busy":     {"de": "Sonderaktion läuft ({stage})", "en": "special action running ({stage})"},
     "ams_drying":     {"de": "AMS trocknet", "en": "AMS is drying"},
     "nozzle_heat":    {"de": "Düsenheizung aktiv (Soll {t} °C)", "en": "nozzle heater active (target {t} °C)"},
+    "nozzle_heat_lr": {"de": "Düsenheizung aktiv (Soll links {l} °C, rechts {r} °C)", "en": "nozzle heater active (target left {l} °C, right {r} °C)"},
     "bed_unknown":    {"de": "Bett-Solltemperatur unbekannt", "en": "bed target temperature unknown"},
     "bed_heat":       {"de": "Bettheizung aktiv (Soll {t} °C)", "en": "bed heater active (target {t} °C)"},
     "nozzle_unknown": {"de": "Düsentemperatur unbekannt", "en": "nozzle temperature unknown"},
@@ -440,17 +441,20 @@ class Printer:
             p = self.state.get("print", {})
             dev = p.get("device", {}) if isinstance(p.get("device"), dict) else {}
 
-            nozzles, nozzle_targets = [], []
+            nozzles, nozzle_targets, per_nozzle_targets = [], [], []
             for e in dev.get("extruder", {}).get("info", []) or []:
                 ist, soll = split_temp(e.get("temp"))
                 if isinstance(ist, (int, float)):
                     nozzles.append(ist)
+                per_nozzle_targets.append(soll if soll is not None else 0)
                 if soll is not None:
                     nozzle_targets.append(soll)
             if not nozzles and isinstance(p.get("nozzle_temper"), (int, float)):
                 nozzles = [p["nozzle_temper"]]
-            if isinstance(p.get("nozzle_target_temper"), (int, float)):
-                nozzle_targets.append(p["nozzle_target_temper"])
+            # Gesamtwert zusätzlich prüfen (Sicherheit), aber nicht doppelt anzeigen
+            top_target = p.get("nozzle_target_temper") if isinstance(p.get("nozzle_target_temper"), (int, float)) else None
+            if top_target is not None:
+                nozzle_targets.append(top_target)
 
             dry_times = []
             for unit in (p.get("ams", {}) or {}).get("ams", []) or []:
@@ -491,6 +495,16 @@ class Printer:
             nozzle_info = [{"id": to_int(n.get("id")), "diameter": n.get("diameter"),
                             "type": n.get("type") or ""}
                            for n in dev.get("nozzle", {}).get("info", []) or []]
+            loaded = []
+            for e in dev.get("extruder", {}).get("info", []) or []:
+                sn = to_int(e.get("snow"))
+                if sn is None or sn == 0xFFFF:
+                    continue
+                hi, lo = sn >> 8, sn & 0xFF
+                if hi in (254, 255):
+                    loaded.append({"ext_id": to_int(e.get("id")), "src": "ext", "slot": hi})
+                elif lo != 0xFF:
+                    loaded.append({"ext_id": to_int(e.get("id")), "src": "ams", "ams": hi, "slot": lo})
             ext_state = to_int(dev.get("extruder", {}).get("state"))
             active_ext = (ext_state >> 4) & 0xF if ext_state is not None else None
             ipcam = p.get("ipcam") if isinstance(p.get("ipcam"), dict) else {}
@@ -516,6 +530,7 @@ class Printer:
                 "remaining": p.get("mc_remaining_time"),
                 "nozzles": nozzles,
                 "nozzle_targets": nozzle_targets,
+                "nozzle_targets_lr": per_nozzle_targets if len(per_nozzle_targets) == 2 else None,
                 "bed": p.get("bed_temper"),
                 "bed_target": p.get("bed_target_temper"),
                 "stg_cur": to_int(p.get("stg_cur")),
@@ -543,6 +558,7 @@ class Printer:
                 "light": light,
                 "nozzle_info": nozzle_info,
                 "active_extruder": active_ext,
+                "loaded": loaded,
                 "sd_free_kb": to_int(ipcam.get("tl_external_free_kb")),
                 "sd_total_kb": to_int(ipcam.get("tl_external_total_kb")),
                 "sdcard": p.get("sdcard"),
@@ -582,7 +598,11 @@ def busy_reasons(s, upgrade_ok, cooldown_temp):
         r.append(("ams_drying", {}))
 
     if any(t and t > 0 for t in s["nozzle_targets"]):
-        r.append(("nozzle_heat", {"t": "/".join(f"{t:.0f}" for t in s["nozzle_targets"])}))
+        lr = s.get("nozzle_targets_lr")
+        if lr:   # X2D: Extruder 1 = links, 0 = rechts
+            r.append(("nozzle_heat_lr", {"l": f"{lr[1]:.0f}", "r": f"{lr[0]:.0f}"}))
+        else:
+            r.append(("nozzle_heat", {"t": "/".join(f"{t:.0f}" for t in s["nozzle_targets"])}))
     if s["bed_target"] is None:
         r.append(("bed_unknown", {}))
     elif s["bed_target"] > 0:
@@ -881,7 +901,9 @@ h1{font-size:20px;margin:0 0 2px}.sub{color:var(--mut);font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .t{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.t b{display:block;font-size:18px}.t small{color:var(--mut)}
 .trays{display:flex;gap:8px;flex-wrap:wrap}.tray{flex:1;min-width:70px;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;font-size:13px}
-.tray.now{outline:2px solid var(--acc)}#ext .tray{flex:0 0 calc(25% - 6px)}.chip{width:28px;height:28px;border-radius:50%;margin:0 auto 4px;border:1px solid var(--line)}
+.tray.now{outline:2px solid var(--acc)}.tray{position:relative}
+.badge{position:absolute;top:4px;right:5px;font-size:11px;font-weight:600;color:var(--acc);border:1px solid var(--acc);border-radius:6px;padding:0 4px;line-height:15px}
+.t .fil{display:flex;align-items:center;gap:5px;margin-top:4px;font-size:12px;color:var(--mut)}.t .fil i{width:10px;height:10px;border-radius:50%;border:1px solid var(--line);flex:none}#ext .tray{flex:0 0 calc(25% - 6px)}.chip{width:28px;height:28px;border-radius:50%;margin:0 auto 4px;border:1px solid var(--line)}
 .plug{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .pstate{font-size:20px;font-weight:600}.on{color:var(--acc)}.off{color:var(--mut)}
 button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
@@ -946,7 +968,7 @@ const I={
   light:"Kammerlicht",lon:"an",loff:"aus",sd:"SD-Karte",free:"frei von",none:"keine",wifi:"WLAN-Signal",wq:["gut","ok","schwach"],
   ai:"KI-Funktionen",sens:"Empfindlichkeit",sensv:{low:"niedrig",medium:"mittel",high:"hoch"},
   ain:{spaghetti_detector:"Spaghetti-Erkennung",first_layer_inspector:"Erstschicht-Prüfung",buildplate_marker_detector:"Druckplatten-Erkennung",printing_monitor:"Drucküberwachung",allow_skip_parts:"Teile überspringen"},
-  rh:"% rF",empty:"leer",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler"},
+  rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler"},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
@@ -960,7 +982,7 @@ const I={
   light:"Chamber light",lon:"on",loff:"off",sd:"SD card",free:"free of",none:"none",wifi:"Wi-Fi signal",wq:["good","ok","weak"],
   ai:"AI features",sens:"sensitivity",sensv:{low:"low",medium:"medium",high:"high"},
   ain:{spaghetti_detector:"Spaghetti detection",first_layer_inspector:"First layer inspection",buildplate_marker_detector:"Build plate detection",printing_monitor:"Print monitoring",allow_skip_parts:"Skip parts"},
-  rh:"% RH",empty:"empty",light_t:"Light",dark_t:"Dark",refresh_t:"Refresh now",auto_t:"Automatic (follow device)",confirm:"Really switch off the printer? (only if everything is quiet)",error:"Error"}};
+  rh:"% RH",empty:"empty",extshort:"external",slotw:"slot",light_t:"Light",dark_t:"Dark",refresh_t:"Refresh now",auto_t:"Automatic (follow device)",confirm:"Really switch off the printer? (only if everything is quiet)",error:"Error"}};
 // Sprache: gespeicherte Wahl, sonst Browsersprache
 let lang;try{lang=localStorage.getItem("x2d_lang")}catch(e){}
 if(lang!=="de"&&lang!=="en")lang=(navigator.language||"").toLowerCase().startsWith("de")?"de":"en";
@@ -1012,11 +1034,16 @@ function render(d){
  const T=[],n=s.nozzles||[];
  const ninfo=id=>{const x=(s.nozzle_info||[]).find(z=>z.id===id);if(!x)return"";
   const typ=L.ntype[String(x.type).slice(0,2)]||x.type;return `${num(+x.diameter||0,1)} mm · ${typ}`};
- // X2D: Extruder 1 = linke Düse (Hauptdüse, AMS), Extruder 0 = rechte Düse
- if(n.length===2){T.push([L.nl,n[1],ninfo(1),active&&s.active_extruder===1],[L.nr,n[0],ninfo(0),active&&s.active_extruder===0])}
- else n.forEach(t=>T.push([L.nz,t,"",false]));
- T.push([L.bed,s.bed,"",false]);if(s.chamber!=null)T.push([L.chamber,s.chamber,"",false]);
- $("temps").innerHTML=T.map(([nm,v,sub,a])=>`<div class="t ${a?"act":""}"><small>${esc(nm)}${a?" · "+esc(L.printing):""}</small><b>${n0(v)==null?"–":Math.round(v)+" °C"}</b>${sub?`<span class="sub">${esc(sub)}</span>`:""}</div>`).join("");
+ // Welches Filament steckt in welcher Düse? (X2D: Extruder 1 = links/Haupt, 0 = rechts)
+ const side=id=>id===1?"L":id===0?"R":"";
+ const findTray=l=>l.src==="ams"?(s.trays||[]).find(t=>t.ams===l.ams&&t.slot===l.slot):(s.ext||[]).find(t=>t.slot===l.slot);
+ const fil=id=>{const l=(s.loaded||[]).find(z=>z.ext_id===id);if(!l)return"";const t=findTray(l);if(!t||!t.type)return"";
+  const where=l.src==="ams"?`AMS ${l.ams+1} · ${L.slotw} ${l.slot+1}`:L.extshort;
+  return `<span class="fil"><i style="background:#${col(t.color)}"></i>${esc(t.type)} · ${esc(where)}</span>`};
+ if(n.length===2){T.push([L.nl,n[1],ninfo(1),active&&s.active_extruder===1,fil(1)],[L.nr,n[0],ninfo(0),active&&s.active_extruder===0,fil(0)])}
+ else n.forEach(t=>T.push([L.nz,t,"",false,""]));
+ T.push([L.bed,s.bed,"",false,""]);if(s.chamber!=null)T.push([L.chamber,s.chamber,"",false,""]);
+ $("temps").innerHTML=T.map(([nm,v,sub,a,f])=>`<div class="t ${a?"act":""}"><small>${esc(nm)}${a?" · "+esc(L.printing):""}</small><b>${n0(v)==null?"–":Math.round(v)+" °C"}</b>${sub?`<span class="sub">${esc(sub)}</span>`:""}${f}</div>`).join("");
  const spd=L.speeds[s.speed_level];const f=s.fans||{},fp=v=>v==null?"–":v+" %";
  const gb=kb=>num(kb/1048576,1)+" GB";
  const w=parseInt(s.wifi);const wq=isNaN(w)?"":(w>=-60?L.wq[0]:w>=-70?L.wq[1]:L.wq[2]);
@@ -1031,14 +1058,15 @@ function render(d){
  $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><span style="text-align:right">${esc(b)}</span></div>`).join("")
   +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div style="margin-top:4px">${pills}</div></div>`:"");
  $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
- const tile=(t,on)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}"><div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small>${r} %</small>`:""}</div>`};
- // Aktiven Slot nur während eines Drucks markieren (danach meldet der Drucker "nichts geladen")
- const tn=active?String(s.tray_now):"";
- $("trays").innerHTML=(s.trays||[]).map(t=>tile(t,String(t.slot)===tn&&!["254","255"].includes(tn))).join("");
+ const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small>${r} %</small>`:""}</div>`};
+ // Markierung je Düse: L/R = in dieser Düse geladen, grüner Rahmen = druckt gerade (nur während eines Drucks)
+ const marks=(src,ams,slot)=>{const ls=(s.loaded||[]).filter(l=>l.src===src&&l.slot===slot&&(src==="ext"||l.ams===ams));
+  return {badge:ls.map(l=>side(l.ext_id)).filter(Boolean).sort().join(" "),on:active&&ls.some(l=>l.ext_id===s.active_extruder)}};
+ $("trays").innerHTML=(s.trays||[]).map(t=>{const m=marks("ams",t.ams,t.slot);return tile(t,m.on,m.badge)}).join("");
  // Externe Spule: nur belegte Plätze zeigen, sonst ein "leer"
  const ext=(s.ext||[]).filter(t=>t.type);const extShow=ext.length?ext:[{slot:-1,type:"",name:"",color:""}];
  $("extbox").style.display=(s.ext||[]).length?"":"none";
- $("ext").innerHTML=extShow.map(t=>tile(t,t.slot>=0&&String(t.slot)===tn)).join("");}
+ $("ext").innerHTML=extShow.map(t=>{const m=t.slot>=0?marks("ext",null,t.slot):{on:false,badge:""};return tile(t,m.on,m.badge)}).join("");}
 async function sw(what){
  if(what==="off"&&!confirm(L.confirm))return;
  busy=true;$("btnOn").disabled=$("btnOff").disabled=true;$("msg").className="msg";$("msg").textContent="…";
