@@ -1238,7 +1238,7 @@ function render(d){
  const errs=d.errors||[];
  const E=errs.map(e=>`<div class="e"><span class="lvl${n0(e.level)}">${esc(L.lvl[e.level]||L.msgword)}</span>${e.text?` · ${esc(e.text)}`:""} <small>(${/^https:\/\/[a-z.]*bambulab\.com\//.test(e.url||"")?`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.code)}</a>`:esc(e.code)})</small></div>`);
  const anyNoText=errs.some(e=>!e.text);
- $("errbox").style.display=E.length?"":"none";$("errs").innerHTML=E.join("")+(anyNoText?`<div class="e"><small>${L.lookup}</small></div>`:"");
+ $("errbox").style.display=E.length?"":"none";$("errbox").className="card"+(errs.some(e=>e.level<=2)?" err":"");$("errs").innerHTML=E.join("")+(anyNoText?`<div class="e"><small>${L.lookup}</small></div>`:"");
  const T=[],n=s.nozzles||[];
  const ninfo=id=>{const x=(s.nozzle_info||[]).find(z=>z.id===id);if(!x)return"";
   const typ=L.ntype[String(x.type).slice(0,2)]||x.type;return `${num(+x.diameter||0,1)} mm · ${typ}`};
@@ -1343,7 +1343,11 @@ class Controller:
             "keep_on": self.auto.keep_on,
             "keep_possible": bool(self.auto.watching or self.auto.pending),
             "off_reasons": [fmt_reason(r, lang) for r in off_reasons],
-            "errors": printer_errors(snap, self.auto.catalog, lang) if snap else [],
+            # Reine Hinweise (Stufe 3/4), zu denen Bambu keinen Text veröffentlicht, sind interne
+            # Meldungen – der Drucker zeigt sie nicht an, Bambu Studio blendet sie aus. Wir auch.
+            # (Im Log und in Pushover bei Pause/Abbruch bleiben sie zur Fehlersuche erhalten.)
+            "errors": [e for e in (printer_errors(snap, self.auto.catalog, lang) if snap else [])
+                       if e["level"] <= 2 or e["text"]],
         }
 
     def refresh(self):
