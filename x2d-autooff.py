@@ -487,7 +487,9 @@ class Printer:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE      # selbstsigniertes Zertifikat
         self.client.tls_set_context(ctx)
-        self.client.reconnect_delay_set(min_delay=5, max_delay=120)
+        # Kurzer Höchstabstand: Nach dem Einschalten soll der Drucker schnell
+        # wieder erkannt werden (ein Versuch im LAN kostet praktisch nichts).
+        self.client.reconnect_delay_set(min_delay=2, max_delay=15)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
         self.client.on_message = self._on_message
