@@ -156,6 +156,7 @@ MSG = {
     "auto_quiet":     {"de": "Alles ruhig – schaltet in ca. {min} min ab.", "en": "All quiet – switching off in about {min} min."},
     "auto_waiting":   {"de": "Wartet: {reasons}", "en": "Waiting: {reasons}"},
     "auto_watching":  {"de": "Druck '{job}' wird überwacht.", "en": "Watching print '{job}'."},
+    "auto_keep":      {"de": " Bleibt nach diesem Druck einmalig an.", "en": " Stays on once after this print."},
     # Schalten über das Webinterface
     "sw_on_ok":       {"de": "Steckdose eingeschaltet. Der Drucker startet, das dauert etwa 1–2 Minuten.",
                        "en": "Plug switched on. The printer is starting, this takes about 1–2 minutes."},
@@ -169,10 +170,19 @@ MSG = {
                        "en": "Dry run: all checks passed, but nothing was switched."},
     "sw_error":       {"de": "Fehler beim Schalten: {e}", "en": "Error while switching: {e}"},
     "sw_off_ok":      {"de": "Drucker ausgeschaltet.", "en": "Printer switched off."},
+    "keep_set":       {"de": "Steckdose bleibt nach diesem Druck einmalig an.",
+                       "en": "The plug stays on once after this print."},
+    "keep_unset":     {"de": "Automatisches Ausschalten wieder aktiv.", "en": "Automatic switch-off active again."},
+    "keep_nojob":     {"de": "Kein Druck überwacht – es gibt nichts auszusetzen.",
+                       "en": "No print watched – nothing to skip."},
     # Pushover
     "po_finish_t":    {"de": "X2D: Druck fertig", "en": "X2D: print finished"},
     "po_finish":      {"de": "'{job}' ist fertig. Die Steckdose schaltet nach dem Abkühlen und {min} min Ruhe ab.",
                        "en": "'{job}' is finished. The plug switches off after cooling down and {min} min of quiet."},
+    "po_finish_keep": {"de": "'{job}' ist fertig. Die Steckdose bleibt wie gewünscht an (Ausschalten einmalig ausgesetzt).",
+                       "en": "'{job}' is finished. The plug stays on as requested (switch-off skipped once)."},
+    "po_failed_keep": {"de": " Die Steckdose bleibt wie gewünscht an (Ausschalten einmalig ausgesetzt).",
+                       "en": " The plug stays on as requested (switch-off skipped once)."},
     "po_failed_t":    {"de": "X2D: Druck abgebrochen/fehlgeschlagen", "en": "X2D: print cancelled/failed"},
     "po_failed":      {"de": "'{job}' wurde abgebrochen oder ist fehlgeschlagen.", "en": "'{job}' was cancelled or failed."},
     "po_failed_on":   {"de": " Die Steckdose bleibt an.", "en": " The plug stays on."},
@@ -783,6 +793,7 @@ class AutoOff:
         self.lang = lang                     # Sprache der Pushover-Nachrichten
         self.store = store or NoStore()
         self.pending = self.store.load()     # gemerkte Überwachung aus der Zeit vor dem Neustart
+        self.keep_on = False                 # "Ausschalten einmalig aussetzen"
         if self.pending and self.pending.get("watching"):
             log(f"[Status] Gemerkte Überwachung gefunden: '{self.pending.get('job')}' "
                 f"(Auftrag {self.pending.get('task_id')}) – prüfe nach Verbindung.")
@@ -795,6 +806,21 @@ class AutoOff:
         self.dry_run = dry_run
         self.upgrade_ok = upgrade_ok
         self.reset()
+
+    def set_keep_on(self, value):
+        """Ausschalten nach dem aktuell überwachten Druck einmalig aussetzen (oder zurücknehmen)."""
+        if value and not (self.watching or self.pending):
+            return False
+        if bool(value) != self.keep_on:
+            self.keep_on = bool(value)
+            log(f"[AutoOff] Ausschalten einmalig aussetzen: {'JA' if self.keep_on else 'nein'} "
+                f"(Druck '{self.job if self.watching else (self.pending or {}).get('job')}').")
+            if self.watching:
+                self._save()
+            elif self.pending:
+                self.pending["keep_on"] = self.keep_on
+                self.store.save(self.pending)
+        return True
 
     def reset(self):
         self.watching = False        # wurde ein Druck beobachtet?
@@ -820,12 +846,15 @@ class AutoOff:
         if prev in self.ACTIVE and prev != st:
             L = self.lang
             errs = printer_errors(s, self.catalog, L)
+            keep = self.keep_on and self.watching and st in self.end_states
             if st == "FINISH":
                 self.notify.send(tr("po_finish_t", L),
+                                 tr("po_finish_keep", L, job=job) if keep else
                                  tr("po_finish", L, job=job, min=f"{self.delay_s / 60:.0f}"),
                                  "prio_finish")
             elif st == "FAILED":
-                note = tr("po_failed_on" if "FAILED" not in self.end_states else "po_failed_off", L)
+                note = tr("po_failed_keep" if keep else
+                          "po_failed_on" if "FAILED" not in self.end_states else "po_failed_off", L)
                 why = (" " + tr("po_reason", L, why=describe_errors(errs, L))) if errs else ""
                 self.notify.send(tr("po_failed_t", L), tr("po_failed", L, job=job) + why + note,
                                  "prio_failed")
@@ -851,11 +880,13 @@ class AutoOff:
 
     def _save(self):
         self.store.save({"watching": self.watching, "job": self.job,
-                         "task_id": self.task_id, "saved": time.time()})
+                         "task_id": self.task_id, "keep_on": self.keep_on and self.watching,
+                         "saved": time.time()})
 
     def clear(self):
         """Überwachung beenden und das auch dauerhaft vermerken."""
         self.reset()
+        self.keep_on = False
         self.pending = None
         self._save()
 
@@ -870,21 +901,29 @@ class AutoOff:
             self.watching = True
             self.job = p.get("job") or s["job"]
             self.task_id = s["task_id"]
+            self.keep_on = bool(p.get("keep_on"))
             log(f"[Status] Überwachung von '{self.job}' nach Neustart fortgesetzt "
                 f"(Drucker meldet {s['state']}). Wartezeit beginnt von vorn.")
         else:
             log(f"[Status] Gemerkte Überwachung verworfen – Drucker meldet anderen Auftrag "
                 f"oder Status ({s['state']}, Auftrag {s['task_id']}).")
+            self.keep_on = False
             self._save()
         return True
 
     def info(self, now, lang="de"):
         """Kurzer Text für das Webinterface: Was hat die Automatik vor?"""
+        txt = self._info(now, lang)
+        if self.keep_on and (self.watching or self.pending):
+            txt += tr("auto_keep", lang)
+        return txt
+
+    def _info(self, now, lang):
         if self.pending:
             return tr("auto_pending", lang, job=self.pending.get("job"))
         if not self.watching:
             return tr("auto_none", lang)
-        if self.quiet_since is not None:
+        if self.quiet_since is not None and not self.keep_on:
             left = max(0, self.delay_s - (now - self.quiet_since))
             return tr("auto_quiet", lang, min=f"{left / 60:.0f}")
         if self.last_reasons:
@@ -908,6 +947,7 @@ class AutoOff:
             elif self.quiet_since or self.last_reasons is not None:
                 log("[AutoOff] Drucker wieder aktiv – Abschalten abgebrochen.")
             seen = self.hms_seen
+            prev_task = self.task_id if self.watching else None
             self.reset()
             if not new_job:
                 self.hms_seen = seen          # gleiche Meldung nicht erneut schicken
@@ -915,10 +955,19 @@ class AutoOff:
             self.job = s["job"]
             self.task_id = s["task_id"]
             if new_job:
+                if self.keep_on and prev_task and s["task_id"] and prev_task != s["task_id"]:
+                    log("[AutoOff] Neuer Auftrag – 'einmalig anlassen' gilt nur für den vorigen, zurückgesetzt.")
+                    self.keep_on = False
                 self._save()
             return
 
         if not self.watching:
+            return
+
+        # 1b. Ausschalten einmalig ausgesetzt -> Druck ist zu Ende, Überwachung beenden
+        if self.keep_on and st in self.end_states:
+            log(f"[AutoOff] {st} – Ausschalten wie gewünscht einmalig ausgesetzt, Steckdose bleibt an.")
+            self.clear()
             return
 
         # 2. Kein ordentliches Druckende -> nichts tun (z.B. IDLE, unbekannt)
@@ -1034,7 +1083,8 @@ h1{font-size:20px;margin:0 0 2px}.sub{color:var(--mut);font-size:13px}
 .plug{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .pstate{font-size:20px;font-weight:600}.on{color:var(--acc)}.off{color:var(--mut)}
 button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
-button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+#btnKeep{padding:6px 12px;font-size:14px}#btnKeep.sel{border-color:var(--warn);color:var(--warn)}button:disabled{opacity:.5;cursor:default}
 .msg{margin-top:10px;font-size:14px}.msg.err{color:var(--bad)}.msg.ok{color:var(--acc)}
 .auto{color:var(--mut);font-size:14px}.warn{color:var(--warn)}
 .card.err{border-color:var(--bad)}.e{padding:6px 0;border-top:1px solid var(--line)}.e:first-child{border-top:0}
@@ -1055,6 +1105,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:d
  <div><button class="primary" id="btnOn" data-t="on">Einschalten</button> <button id="btnOff" data-t="off">Ausschalten</button></div>
 </div><div class="msg" id="msg"></div>
 <div class="auto" id="auto" style="margin-top:8px"></div>
+<div id="keepbox" style="display:none;margin-top:10px"><button id="btnKeep"></button></div>
 <div class="auto warn" id="lock" style="margin-top:4px"></div></div>
 
 <div class="card err" id="errbox" style="display:none"><div class="auto" style="margin-bottom:6px" data-t="errors">Meldungen des Druckers</div><div id="errs"></div></div>
@@ -1096,7 +1147,8 @@ const I={
   light:"Kammerlicht",lon:"an",loff:"aus",sd:"SD-Karte",free:"frei von",none:"keine",wifi:"WLAN-Signal",wq:["gut","ok","schwach"],
   ai:"KI-Funktionen",sens:"Empfindlichkeit",sensv:{low:"niedrig",medium:"mittel",high:"hoch"},
   ain:{spaghetti_detector:"Spaghetti-Erkennung",first_layer_inspector:"Erstschicht-Prüfung",buildplate_marker_detector:"Druckplatten-Erkennung",printing_monitor:"Drucküberwachung",allow_skip_parts:"Teile überspringen"},
-  rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler"},
+  rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler",
+  keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
@@ -1110,7 +1162,8 @@ const I={
   light:"Chamber light",lon:"on",loff:"off",sd:"SD card",free:"free of",none:"none",wifi:"Wi-Fi signal",wq:["good","ok","weak"],
   ai:"AI features",sens:"sensitivity",sensv:{low:"low",medium:"medium",high:"high"},
   ain:{spaghetti_detector:"Spaghetti detection",first_layer_inspector:"First layer inspection",buildplate_marker_detector:"Build plate detection",printing_monitor:"Print monitoring",allow_skip_parts:"Skip parts"},
-  rh:"% RH",empty:"empty",extshort:"external",slotw:"slot",light_t:"Light",dark_t:"Dark",refresh_t:"Refresh now",auto_t:"Automatic (follow device)",confirm:"Really switch off the printer? (only if everything is quiet)",error:"Error"}};
+  rh:"% RH",empty:"empty",extshort:"external",slotw:"slot",light_t:"Light",dark_t:"Dark",refresh_t:"Refresh now",auto_t:"Automatic (follow device)",confirm:"Really switch off the printer? (only if everything is quiet)",error:"Error",
+  keep:"Keep on after this print",keepOff:"Switch off automatically after all",keepT:"One time: the plug stays on after this print, e.g. when the next print follows right away."}};
 // Sprache: gespeicherte Wahl, sonst Browsersprache
 let lang;try{lang=localStorage.getItem("x2d_lang")}catch(e){}
 if(lang!=="de"&&lang!=="en")lang=(navigator.language||"").toLowerCase().startsWith("de")?"de":"en";
@@ -1139,6 +1192,8 @@ function render(d){
  $("auto").textContent=L.automatic+": "+(d.auto||"–");
  const offR=d.off_reasons||[];
  if(!busy){$("btnOn").disabled=d.plug==="ON";$("btnOff").disabled=offR.length>0}
+ $("keepbox").style.display=(d.keep_possible&&d.plug==="ON")?"":"none";
+ $("btnKeep").textContent=d.keep_on?L.keepOff:L.keep;$("btnKeep").className=d.keep_on?"sel":"";$("btnKeep").title=L.keepT;
  $("lock").textContent=(d.plug==="ON"&&offR.length)?L.locked+": "+offR.join("; "):"";
  if(!d.connected){
   $("live").style.display="none";$("errbox").style.display="none";$("offcard").style.display="";
@@ -1204,6 +1259,11 @@ async function sw(what){
  catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}
  busy=false;load()}
 $("btnOn").onclick=()=>sw("on");$("btnOff").onclick=()=>sw("off");
+$("btnKeep").onclick=async()=>{const b=$("btnKeep");b.disabled=true;
+ try{const r=await fetch("api/keep/"+(last&&last.keep_on?"off":"on")+"?lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
+  $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}
+ catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}
+ b.disabled=false;load()};
 $("refresh").onclick=async()=>{const b=$("refresh");if(b.classList.contains("spin"))return;b.classList.add("spin");
  try{await fetch("api/refresh",{method:"POST",headers:{"X-Requested-With":"x2d"}})}catch(e){}
  await new Promise(r=>setTimeout(r,1200));await load();b.classList.remove("spin")};
@@ -1256,6 +1316,8 @@ class Controller:
             "plug": plug,
             "auto": self.auto.info(now, lang),
             "dry_run": self.auto.dry_run,
+            "keep_on": self.auto.keep_on,
+            "keep_possible": bool(self.auto.watching or self.auto.pending),
             "off_reasons": [fmt_reason(r, lang) for r in off_reasons],
             "errors": printer_errors(snap, self.auto.catalog, lang) if snap else [],
         }
@@ -1270,6 +1332,13 @@ class Controller:
             self.printer.push_all()
         self._plug_cache = (0.0, None)        # Steckdose ebenfalls neu abfragen
         return True
+
+    def keep_on(self, value, lang="de"):
+        """Ausschalten nach dem laufenden Druck einmalig aussetzen bzw. wieder aktivieren."""
+        with self.lock:
+            if not self.auto.set_keep_on(value):
+                return False, tr("keep_nojob", lang)
+        return True, tr("keep_set" if value else "keep_unset", lang)
 
     def switch_on(self, lang="de"):
         try:
@@ -1365,6 +1434,8 @@ def start_web(ctrl, port):
                 ok, msg = ctrl.switch_on(lang)
             elif path == "/api/plug/off":
                 ok, msg = ctrl.switch_off(lang)
+            elif path in ("/api/keep/on", "/api/keep/off"):
+                ok, msg = ctrl.keep_on(path.endswith("/on"), lang)
             else:
                 return self._json(404, {"ok": False, "message": "not found"})
             self._json(200, {"ok": ok, "message": msg})
