@@ -464,7 +464,8 @@ def error_url(code, lang="de"):
     c = re.sub(r"[^0-9A-Fa-f]", "", str(code)).upper()
     if len(c) == 16:      # HMS-Meldung
         return f"https://e.bambulab.com/index.php?e={c}&s=device_hms&lang={'de' if lang == 'de' else 'en'}"
-    return "https://wiki.bambulab.com/en/hms/home"     # Druckfehler: Suche im Bambu-Wiki
+    # Druckfehler (8 Stellen): Tabelle im Bambu-Wiki
+    return f"https://wiki.bambulab.com/{'de' if lang == 'de' else 'en'}/hms/error-code"
 
 
 def printer_errors(s, catalog, lang="de"):
@@ -474,7 +475,7 @@ def printer_errors(s, catalog, lang="de"):
     if pe:
         c = f"{pe & 0xFFFFFFFF:08X}"
         code = f"{c[:4]}_{c[4:]}"
-        out.append({"code": code, "level": 2, "text": catalog.text(c, lang), "url": error_url(code, lang)})
+        out.append({"code": code, "level": 1, "text": catalog.text(c, lang), "url": error_url(code, lang)})
     for h in s.get("hms", []) or []:
         out.append({"code": h["code"], "level": h["level"], "text": catalog.text(h["code"], lang),
                     "url": error_url(h["code"], lang)})
@@ -1163,7 +1164,7 @@ const I={
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
   isoff:"Aus",isoffT:"Drucker ist ausgeschaltet. Zum Starten oben auf „Einschalten“ klicken.",nores:"Nicht erreichbar",noresT:"Weder Drucker noch Steckdose antworten.",
   states:{IDLE:"Bereit",PREPARE:"Vorbereitung",RUNNING:"Druckt",PAUSE:"Pausiert",FINISH:"Fertig",FAILED:"Fehlgeschlagen",UNKNOWN:"Unbekannt"},
-  lvl:{1:"Schwerer Fehler",2:"Fehler",3:"Warnung",4:"Hinweis"},msgword:"Meldung",printerr:"Druckfehler",lookup:"Für die Erklärung bei Bambu Lab auf den Code klicken.",
+  lvl:{1:"Fehler",2:"Warnung",3:"Hinweis",4:"Hinweis"},msgword:"Meldung",printerr:"Druckfehler",lookup:"Für die Erklärung bei Bambu Lab auf den Code klicken.",
   now:"Gerade",clock:" Uhr",tomorrow:"morgen ",nl:"Düse links (Haupt)",nr:"Düse rechts",nz:"Düse",bed:"Bett",chamber:"Kammer",printing:"druckt",
   ntype:{HS:"Gehärteter Stahl",HH:"Gehärteter Stahl, High Flow",SS:"Edelstahl"},
   speed:"Geschwindigkeit",speeds:{1:"Leise",2:"Standard",3:"Sport",4:"Ludicrous"},fans:"Lüfter",fpart:"Bauteil",faux:"Hilfslüfter",fch:"Kammer",
@@ -1178,7 +1179,7 @@ const I={
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
   isoff:"Off",isoffT:"The printer is switched off. Click “Switch on” above to start it.",nores:"Not reachable",noresT:"Neither printer nor plug respond.",
   states:{IDLE:"Ready",PREPARE:"Preparing",RUNNING:"Printing",PAUSE:"Paused",FINISH:"Finished",FAILED:"Failed",UNKNOWN:"Unknown"},
-  lvl:{1:"Fatal",2:"Error",3:"Warning",4:"Info"},msgword:"Message",printerr:"Print error",lookup:"Click the code for the explanation at Bambu Lab.",
+  lvl:{1:"Error",2:"Warning",3:"Info",4:"Info"},msgword:"Message",printerr:"Print error",lookup:"Click the code for the explanation at Bambu Lab.",
   now:"Now",clock:"",tomorrow:"tomorrow ",nl:"Left nozzle (main)",nr:"Right nozzle",nz:"Nozzle",bed:"Bed",chamber:"Chamber",printing:"printing",
   ntype:{HS:"Hardened steel",HH:"Hardened steel, high flow",SS:"Stainless steel"},
   speed:"Speed",speeds:{1:"Silent",2:"Standard",3:"Sport",4:"Ludicrous"},fans:"Fans",fpart:"Part",faux:"Aux",fch:"Chamber",
