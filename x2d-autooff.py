@@ -180,6 +180,8 @@ MSG = {
     "po_pause_t":     {"de": "X2D: Druck pausiert", "en": "X2D: print paused"},
     "po_pause":       {"de": "'{job}' pausiert: {why}.", "en": "'{job}' paused: {why}."},
     "po_unknown":     {"de": "unbekannter Grund", "en": "unknown reason"},
+    "po_reason":      {"de": "Grund: {why}.", "en": "Reason: {why}."},
+    "po_hms_txt":     {"de": "'{job}': {text} (HMS_{code})", "en": "'{job}': {text} (HMS_{code})"},
     "po_hms_t":       {"de": "X2D: Fehlermeldung", "en": "X2D: printer error"},
     "po_hms":         {"de": "'{job}': Drucker meldet HMS_{code}. Details in Bambu Studio oder im Bambu-Wiki.",
                        "en": "'{job}': printer reports HMS_{code}. Details in Bambu Studio or the Bambu wiki."},
@@ -346,6 +348,117 @@ class Pushover:
 class NoNotify:
     def send(self, *args, **kwargs):
         pass
+
+
+# --------------------------------------------------------------------------
+# Klartexte zu Fehlercodes (HMS / print_error)
+# Quelle: die Tabellen, die Bambu Studio mitbringt. Sie stehen unter der AGPL-3.0
+# und werden deshalb NICHT mit diesem Projekt verteilt, sondern vom eigenen Server
+# direkt bei Bambu Lab (GitHub) geladen und lokal zwischengespeichert.
+# --------------------------------------------------------------------------
+class ErrorCatalog:
+    URL = ("https://raw.githubusercontent.com/bambulab/BambuStudio/master/"
+           "resources/hms/hms_{lang}_{model}.json")
+    MAX_AGE = 7 * 24 * 3600
+
+    def __init__(self, directory, serial, langs=("de", "en")):
+        model = (serial or "")[:3].upper()
+        # Modellkennung = erste 3 Zeichen der Seriennummer (X2D: "20P")
+        self.model = model if len(model) == 3 and model.isalnum() else None
+        self.dir = Path(directory) if directory else None
+        self.langs = langs
+        self.tables = {}
+        self.lock = threading.Lock()
+        if not self.model:
+            log("[Fehlertexte] Seriennummer unbekannt – nur Fehlercodes ohne Text.")
+            return
+        for lang in langs:
+            self._load_file(lang)
+        threading.Thread(target=self._refresh_loop, daemon=True).start()
+
+    def _path(self, lang):
+        return self.dir / f"hms_{lang}_{self.model}.json" if self.dir else None
+
+    @staticmethod
+    def _parse(raw):
+        data = json.loads(raw)["data"]
+        table = {}
+        for sec in ("device_hms", "device_error"):
+            entries = data.get(sec, {})
+            for key, val in entries.items():
+                if isinstance(val, list):
+                    for it in val:
+                        code = str(it.get("ecode", "")).upper()
+                        text = str(it.get("intro", "")).strip()
+                        if code and text:
+                            table[code] = text
+        return table
+
+    def _load_file(self, lang):
+        path = self._path(lang)
+        if path and path.exists():
+            try:
+                table = self._parse(path.read_text(encoding="utf-8"))
+                with self.lock:
+                    self.tables[lang] = table
+                return path.stat().st_mtime
+            except Exception as e:
+                log(f"[Fehlertexte] Zwischenspeicher {lang} unlesbar ({type(e).__name__}).")
+        return 0
+
+    def _fetch(self, lang):
+        r = requests.get(self.URL.format(lang=lang, model=self.model), timeout=30)
+        r.raise_for_status()
+        table = self._parse(r.text)            # erst prüfen, dann speichern
+        with self.lock:
+            self.tables[lang] = table
+        path = self._path(lang)
+        if path:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(r.text, encoding="utf-8")
+            os.replace(tmp, path)
+        log(f"[Fehlertexte] {len(table)} Einträge ({lang}, Modell {self.model}) geladen.")
+
+    def _refresh_loop(self):
+        while True:
+            for lang in self.langs:
+                path = self._path(lang)
+                age = time.time() - (path.stat().st_mtime if path and path.exists() else 0)
+                if lang not in self.tables or age > self.MAX_AGE:
+                    try:
+                        self._fetch(lang)
+                    except Exception as e:
+                        log(f"[Fehlertexte] Laden ({lang}) fehlgeschlagen: {type(e).__name__} – "
+                            "es werden nur Codes angezeigt.")
+            time.sleep(6 * 3600)
+
+    def text(self, code, lang="de"):
+        key = str(code).replace("_", "").replace("-", "").upper()
+        with self.lock:
+            return (self.tables.get(lang, {}).get(key)
+                    or self.tables.get("en", {}).get(key))
+
+
+class NoCatalog:
+    def text(self, code, lang="de"):
+        return None
+
+
+def printer_errors(s, catalog, lang="de"):
+    """Alle aktuellen Meldungen des Druckers: [{code, level, text}]."""
+    out = []
+    pe = s.get("print_error") or 0
+    if pe:
+        c = f"{pe & 0xFFFFFFFF:08X}"
+        out.append({"code": f"{c[:4]}_{c[4:]}", "level": 2, "text": catalog.text(c, lang)})
+    for h in s.get("hms", []) or []:
+        out.append({"code": h["code"], "level": h["level"], "text": catalog.text(h["code"], lang)})
+    return out
+
+
+def describe_errors(errs, lang="de"):
+    """Kurzer Text für Pushover/Log: 'Klartext (Code)' bzw. nur Code."""
+    return "; ".join(f"{e['text']} ({e['code']})" if e["text"] else e["code"] for e in errs)
 
 
 # --------------------------------------------------------------------------
@@ -662,8 +775,9 @@ class AutoOff:
     ACTIVE = {"RUNNING", "PREPARE", "PAUSE", "SLICING"}
 
     def __init__(self, plug, cooldown_temp, delay_min, also_on_fail, dry_run,
-                 notify, upgrade_ok, store=None, lang="de"):
+                 notify, upgrade_ok, store=None, lang="de", catalog=None):
         self.plug = plug
+        self.catalog = catalog or NoCatalog()
         self.lang = lang                     # Sprache der Pushover-Nachrichten
         self.store = store or NoStore()
         self.pending = self.store.load()     # gemerkte Überwachung aus der Zeit vor dem Neustart
@@ -698,20 +812,29 @@ class AutoOff:
         if st == "UNKNOWN":
             return
         job = s["job"]
+        if prev in self.ACTIVE and prev != st and st in ("PAUSE", "FAILED"):
+            errs = printer_errors(s, self.catalog, "de")
+            log(f"[AutoOff] {st} – Meldungen: {describe_errors(errs) or 'keine'}, Stufe {s.get('stg_cur')}")
         if prev in self.ACTIVE and prev != st:
             L = self.lang
+            errs = printer_errors(s, self.catalog, L)
             if st == "FINISH":
                 self.notify.send(tr("po_finish_t", L),
                                  tr("po_finish", L, job=job, min=f"{self.delay_s / 60:.0f}"),
                                  "prio_finish")
             elif st == "FAILED":
                 note = tr("po_failed_on" if "FAILED" not in self.end_states else "po_failed_off", L)
-                self.notify.send(tr("po_failed_t", L), tr("po_failed", L, job=job) + note,
+                why = (" " + tr("po_reason", L, why=describe_errors(errs, L))) if errs else ""
+                self.notify.send(tr("po_failed_t", L), tr("po_failed", L, job=job) + why + note,
                                  "prio_failed")
             elif st == "PAUSE":
                 stg = s.get("stg_cur")
-                why = (stage_name(stg, L) if stg not in IDLE_STAGES | {None}
-                       else tr("po_unknown", L))
+                parts = []
+                if stg not in IDLE_STAGES | {None}:
+                    parts.append(stage_name(stg, L))
+                if errs:
+                    parts.append(describe_errors(errs, L))
+                why = " – ".join(parts) or tr("po_unknown", L)
                 by_user = stg == 16                         # selbst pausiert -> still
                 self.notify.send(tr("po_pause_t", L), tr("po_pause", L, job=job, why=why),
                                  "prio_pause_user" if by_user else "prio_pause")
@@ -719,8 +842,10 @@ class AutoOff:
             for h in s.get("hms", []):
                 if h["level"] in (1, 2) and h["code"] not in self.hms_seen:
                     self.hms_seen.add(h["code"])
+                    txt = self.catalog.text(h["code"], self.lang)
                     self.notify.send(tr("po_hms_t", self.lang),
-                                     tr("po_hms", self.lang, job=job, code=h["code"]), "prio_hms")
+                                     tr("po_hms_txt" if txt else "po_hms", self.lang,
+                                        job=job, code=h["code"], text=txt or ""), "prio_hms")
 
     def _save(self):
         self.store.save({"watching": self.watching, "job": self.job,
@@ -911,7 +1036,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:d
 .msg{margin-top:10px;font-size:14px}.msg.err{color:var(--bad)}.msg.ok{color:var(--acc)}
 .auto{color:var(--mut);font-size:14px}.warn{color:var(--warn)}
 .card.err{border-color:var(--bad)}.e{padding:6px 0;border-top:1px solid var(--line)}.e:first-child{border-top:0}
-.e b{color:var(--bad)}.e small{color:var(--mut)}.e .lvl4{color:var(--mut)}.e .lvl3{color:var(--warn)}
+.e b{color:var(--bad)}.e small{color:var(--mut)}.e .lvl1,.e .lvl2{color:var(--bad)}.e .lvl4{color:var(--mut)}.e .lvl3{color:var(--warn)}
 .t .sub{display:block;color:var(--mut);font-size:12px;margin-top:2px}.t.act{outline:2px solid var(--acc)}
 .pills{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:8px}
 .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
@@ -1029,9 +1154,10 @@ function render(d){
   if(e.toDateString()!==today.toDateString())t=(e.toDateString()===new Date(today.getTime()+864e5).toDateString()?L.tomorrow:e.toLocaleDateString(L.loc)+" ")+t;
   $("eta").textContent=t;$("etarow").style.display=""}else $("etarow").style.display="none";
  $("stage").textContent=(active&&s.stage_text)?(L.now+": "+s.stage_text):"";
- const E=(s.hms||[]).map(h=>`<div class="e"><span class="lvl${n0(h.level)}">${L.lvl[h.level]||L.msgword}</span> · <b>HMS_${esc(h.code)}</b></div>`);
- if(s.print_error){const c=(s.print_error>>>0).toString(16).toUpperCase().padStart(8,"0");E.push(`<div class="e"><b>${L.printerr} ${c.slice(0,4)}_${c.slice(4)}</b></div>`)}
- $("errbox").style.display=E.length?"":"none";$("errs").innerHTML=E.join("")+(E.length?`<div class="e"><small>${L.lookup}</small></div>`:"");
+ const errs=d.errors||[];
+ const E=errs.map(e=>`<div class="e"><span class="lvl${n0(e.level)}">${esc(L.lvl[e.level]||L.msgword)}</span>${e.text?` · ${esc(e.text)}`:""} <small>(${esc(e.code)})</small></div>`);
+ const anyNoText=errs.some(e=>!e.text);
+ $("errbox").style.display=E.length?"":"none";$("errs").innerHTML=E.join("")+(anyNoText?`<div class="e"><small>${L.lookup}</small></div>`:"");
  const T=[],n=s.nozzles||[];
  const ninfo=id=>{const x=(s.nozzle_info||[]).find(z=>z.id===id);if(!x)return"";
   const typ=L.ntype[String(x.type).slice(0,2)]||x.type;return `${num(+x.diameter||0,1)} mm · ${typ}`};
@@ -1129,6 +1255,7 @@ class Controller:
             "auto": self.auto.info(now, lang),
             "dry_run": self.auto.dry_run,
             "off_reasons": [fmt_reason(r, lang) for r in off_reasons],
+            "errors": printer_errors(snap, self.auto.catalog, lang) if snap else [],
         }
 
     def refresh(self):
@@ -1288,6 +1415,8 @@ def main():
     upgrade_ok = {x.strip() for x in
                   ao.get("upgrade_ok_states", "IDLE, UPGRADE_SUCCESS").split(",") if x.strip()}
 
+    catalog = ErrorCatalog(os.environ.get("STATE_DIRECTORY"), pr.get("serial"))
+
     auto = AutoOff(
         plug,
         cooldown_temp=ao.getfloat("cooldown_temp", 50),
@@ -1298,6 +1427,7 @@ def main():
         upgrade_ok=upgrade_ok,
         store=StateStore(os.environ.get("STATE_DIRECTORY")) if os.environ.get("STATE_DIRECTORY") else NoStore(),
         lang=lang,
+        catalog=catalog,
     )
     if not os.environ.get("STATE_DIRECTORY"):
         log("[Status] Kein STATE_DIRECTORY gesetzt – Überwachung übersteht keinen Neustart.")

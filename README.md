@@ -40,6 +40,7 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
 - **Never switches off** after merely powering the printer on – only after a print it has seen
 - **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots and remaining filament, external spool, fans, light, storage, Wi-Fi, AI features, printer errors, plug on/off – the *off* button uses the same safety checks
 - **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
+- **Printer errors in plain language** (German/English) in the web interface and in Pushover messages, e.g. *“Purged filament has piled up in the waste chute …”* – see [Error texts](#error-texts)
 - **Works with any Tasmota plug** (tested with Delock 11826)
 - **Light / dark / automatic** design (follows the device by default), switchable in the web interface
 - **German and English**: web interface with DE|EN toggle (defaults to the browser language), Pushover messages in the language set in `config.ini` (`[general] language`). The system log (`journalctl`) is German only.
@@ -147,9 +148,13 @@ ufw allow from 192.168.1.0/24 to any port 444 proto tcp comment 'X2D web interfa
 
 **Never forward this port on your router.**
 
+## Error texts
+
+The printer only sends error codes (e.g. `0C00_8005`). The matching texts come from the tables that ship with Bambu Studio. They are licensed under the AGPL-3.0 and are therefore **not included** in this project: the script downloads them itself from Bambu Lab's GitHub repository (`raw.githubusercontent.com/bambulab/BambuStudio/…/resources/hms/`), caches them in `/var/lib/x2d-autooff/` and refreshes them weekly. The table is chosen by the first three characters of the serial number (X2D: `20P`). If the download is not possible, only the codes are shown.
+
 ## Security notes
 
-- Runs as an unprivileged system user with systemd sandboxing; only reads the printer.
+- Runs as an unprivileged system user with systemd sandboxing; only reads the printer. Outgoing internet connections: Pushover (if enabled) and the weekly download of Bambu's error-text tables from GitHub.
 - The web interface listens on 127.0.0.1 only; expose it through nginx with HTTPS, a password and a LAN-only allow list. All data shown from the printer is treated as text (no HTML injection).
 - Passwords never appear in logs, Pushover messages or the web page.
 - **Printer certificate pinning (recommended):** Bambu printers use a self-signed certificate, so it cannot be verified the usual way. On first start the log shows its SHA-256 fingerprint – copy it to `tls_fingerprint` in `config.ini`. Afterwards only that printer is accepted, so a fake device in your LAN cannot trick the script into switching off.

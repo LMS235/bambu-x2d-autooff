@@ -40,6 +40,7 @@ Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
 - **Schaltet nie ab**, nur weil der Drucker eingeschaltet wurde – nur nach einem Druck, den das Script gesehen hat
 - **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Restmenge, externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen, Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen
 - **Pushover** (optional) bei Druckende, Abbruch, Pause, Druckerfehlern und Abschalten – Priorität je Ereignis einstellbar
+- **Druckerfehler im Klartext** (Deutsch/Englisch) im Webinterface und in Pushover-Nachrichten, z. B. *„Gespültes Filament hat sich im Abfallschacht angesammelt …“* – siehe [Fehlertexte](#fehlertexte)
 - **Funktioniert mit jeder Tasmota-Steckdose** (getestet mit Delock 11826)
 - **Hell / Dunkel / Automatisch** (Standard: wie das Gerät), im Webinterface umschaltbar
 - **Deutsch und Englisch**: Webinterface mit Umschalter DE|EN (Standard: Browsersprache), Pushover-Nachrichten in der Sprache aus der `config.ini` (`[general] language`). Das Systemlog (`journalctl`) ist nur auf Deutsch.
@@ -125,9 +126,13 @@ In der `config.ini` einschalten (`[web] enabled = true`). Es lauscht **nur auf 1
 
 **Diesen Port niemals im Router freigeben.**
 
+## Fehlertexte
+
+Der Drucker schickt nur Fehlercodes (z. B. `0C00_8005`). Die passenden Texte stammen aus den Tabellen, die Bambu Studio mitbringt. Diese stehen unter der AGPL-3.0 und sind deshalb **nicht Teil dieses Projekts**: Das Script lädt sie selbst aus dem GitHub-Repository von Bambu Lab (`raw.githubusercontent.com/bambulab/BambuStudio/…/resources/hms/`), speichert sie in `/var/lib/x2d-autooff/` zwischen und aktualisiert sie wöchentlich. Welche Tabelle passt, ergibt sich aus den ersten drei Zeichen der Seriennummer (X2D: `20P`). Klappt der Download nicht, werden nur die Codes angezeigt.
+
 ## Sicherheitshinweise
 
-- Läuft als eigener Systembenutzer ohne Rechte mit systemd-Absicherung; der Drucker wird nur gelesen.
+- Läuft als eigener Systembenutzer ohne Rechte mit systemd-Absicherung; der Drucker wird nur gelesen. Verbindungen ins Internet: Pushover (falls aktiviert) und der wöchentliche Download der Fehlertext-Tabellen von Bambu über GitHub.
 - Das Webinterface lauscht nur auf 127.0.0.1; ins LAN bringt es nginx mit HTTPS, Passwort und Beschränkung aufs Heimnetz. Alle Druckerdaten werden als Text angezeigt (kein Einschleusen von HTML).
 - Passwörter erscheinen nie im Log, in Pushover-Nachrichten oder auf der Webseite.
 - **Drucker-Zertifikat festlegen (empfohlen):** Bambu-Drucker nutzen ein selbstsigniertes Zertifikat, das sich nicht auf dem üblichen Weg prüfen lässt. Beim ersten Start steht der SHA-256-Fingerabdruck im Log – als `tls_fingerprint` in die `config.ini` eintragen. Danach wird nur noch genau dieser Drucker akzeptiert, ein vorgetäuschtes Gerät im LAN kann das Script nicht zum Abschalten bringen.
