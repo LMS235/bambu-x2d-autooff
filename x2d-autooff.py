@@ -34,6 +34,7 @@ import configparser
 import hashlib
 import json
 import os
+import re
 import ssl
 import sys
 import threading
@@ -190,11 +191,12 @@ MSG = {
     "po_pause_t":     {"de": "X2D: Druck pausiert", "en": "X2D: print paused"},
     "po_pause":       {"de": "'{job}' pausiert: {why}.", "en": "'{job}' paused: {why}."},
     "po_unknown":     {"de": "unbekannter Grund", "en": "unknown reason"},
+    "po_link":        {"de": "Erklärung bei Bambu Lab", "en": "Explanation at Bambu Lab"},
     "po_reason":      {"de": "Grund: {why}.", "en": "Reason: {why}."},
     "po_hms_txt":     {"de": "'{job}': {text} (HMS_{code})", "en": "'{job}': {text} (HMS_{code})"},
     "po_hms_t":       {"de": "X2D: Fehlermeldung", "en": "X2D: printer error"},
-    "po_hms":         {"de": "'{job}': Drucker meldet HMS_{code}. Details in Bambu Studio oder im Bambu-Wiki.",
-                       "en": "'{job}': printer reports HMS_{code}. Details in Bambu Studio or the Bambu wiki."},
+    "po_hms":         {"de": "'{job}': Drucker meldet HMS_{code}. Details unter dem Link.",
+                       "en": "'{job}': printer reports HMS_{code}. Details via the link."},
     "po_delayed_t":   {"de": "X2D: Abschalten verzögert", "en": "X2D: switch-off delayed"},
     "po_delayed":     {"de": "Druck '{job}' fertig, aber: {reasons}. Steckdose bleibt an, bis wieder alles ruhig ist.",
                        "en": "Print '{job}' finished, but: {reasons}. The plug stays on until everything is quiet again."},
@@ -337,12 +339,14 @@ class Pushover:
         self.user = user
         self.prios = {**DEFAULT_PRIOS, **(prios or {})}
 
-    def send(self, title, message, event):
+    def send(self, title, message, event, url=None, url_title=None):
         prio = self.prios.get(event, 0)
         if prio <= -2:
             return                      # für dieses Ereignis abgeschaltet
         data = {"token": self.token, "user": self.user,
                 "title": title, "message": message, "priority": prio}
+        if url:                         # anklickbarer Link unter der Nachricht
+            data.update({"url": url, "url_title": url_title or url})
         if prio == 2:                   # Notfall: Pushover verlangt Wiederholung + Ablauf
             data.update({"retry": 60, "expire": 3600})
         try:
@@ -454,15 +458,26 @@ class NoCatalog:
         return None
 
 
+def error_url(code, lang="de"):
+    """Link zur Erklärung bei Bambu Lab – derselbe, den Bambu Studio öffnet.
+    Bewusst OHNE Seriennummer (Bambu Studio hängt sie an, wir nicht)."""
+    c = re.sub(r"[^0-9A-Fa-f]", "", str(code)).upper()
+    if len(c) == 16:      # HMS-Meldung
+        return f"https://e.bambulab.com/index.php?e={c}&s=device_hms&lang={'de' if lang == 'de' else 'en'}"
+    return "https://wiki.bambulab.com/en/hms/home"     # Druckfehler: Suche im Bambu-Wiki
+
+
 def printer_errors(s, catalog, lang="de"):
-    """Alle aktuellen Meldungen des Druckers: [{code, level, text}]."""
+    """Alle aktuellen Meldungen des Druckers: [{code, level, text, url}]."""
     out = []
     pe = s.get("print_error") or 0
     if pe:
         c = f"{pe & 0xFFFFFFFF:08X}"
-        out.append({"code": f"{c[:4]}_{c[4:]}", "level": 2, "text": catalog.text(c, lang)})
+        code = f"{c[:4]}_{c[4:]}"
+        out.append({"code": code, "level": 2, "text": catalog.text(c, lang), "url": error_url(code, lang)})
     for h in s.get("hms", []) or []:
-        out.append({"code": h["code"], "level": h["level"], "text": catalog.text(h["code"], lang)})
+        out.append({"code": h["code"], "level": h["level"], "text": catalog.text(h["code"], lang),
+                    "url": error_url(h["code"], lang)})
     return out
 
 
@@ -857,7 +872,7 @@ class AutoOff:
                           "po_failed_on" if "FAILED" not in self.end_states else "po_failed_off", L)
                 why = (" " + tr("po_reason", L, why=describe_errors(errs, L))) if errs else ""
                 self.notify.send(tr("po_failed_t", L), tr("po_failed", L, job=job) + why + note,
-                                 "prio_failed")
+                                 "prio_failed", **self._link(errs, L))
             elif st == "PAUSE":
                 stg = s.get("stg_cur")
                 parts = []
@@ -868,7 +883,7 @@ class AutoOff:
                 why = " – ".join(parts) or tr("po_unknown", L)
                 by_user = stg == 16                         # selbst pausiert -> still
                 self.notify.send(tr("po_pause_t", L), tr("po_pause", L, job=job, why=why),
-                                 "prio_pause_user" if by_user else "prio_pause")
+                                 "prio_pause_user" if by_user else "prio_pause", **self._link(errs, L))
         if st in self.ACTIVE:
             for h in s.get("hms", []):
                 if h["level"] in (1, 2) and h["code"] not in self.hms_seen:
@@ -876,7 +891,15 @@ class AutoOff:
                     txt = self.catalog.text(h["code"], self.lang)
                     self.notify.send(tr("po_hms_t", self.lang),
                                      tr("po_hms_txt" if txt else "po_hms", self.lang,
-                                        job=job, code=h["code"], text=txt or ""), "prio_hms")
+                                        job=job, code=h["code"], text=txt or ""), "prio_hms",
+                                     url=error_url(h["code"], self.lang), url_title=tr("po_link", self.lang))
+
+    @staticmethod
+    def _link(errs, lang):
+        """Pushover-Link zur ersten Meldung (die wichtigste steht vorn)."""
+        if not errs:
+            return {}
+        return {"url": errs[0]["url"], "url_title": tr("po_link", lang)}
 
     def _save(self):
         self.store.save({"watching": self.watching, "job": self.job,
@@ -1088,7 +1111,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .msg{margin-top:10px;font-size:14px}.msg.err{color:var(--bad)}.msg.ok{color:var(--acc)}
 .auto{color:var(--mut);font-size:14px}.warn{color:var(--warn)}
 .card.err{border-color:var(--bad)}.e{padding:6px 0;border-top:1px solid var(--line)}.e:first-child{border-top:0}
-.e b{color:var(--bad)}.e small{color:var(--mut)}.e .lvl1,.e .lvl2{color:var(--bad)}.e .lvl4{color:var(--mut)}.e .lvl3{color:var(--warn)}
+.e b{color:var(--bad)}.e small{color:var(--mut)}.e small a{color:inherit;text-decoration:underline;text-underline-offset:2px}.e small a:hover{color:var(--fg)}.e .lvl1,.e .lvl2{color:var(--bad)}.e .lvl4{color:var(--mut)}.e .lvl3{color:var(--warn)}
 .t .sub{display:block;color:var(--mut);font-size:12px;margin-top:2px}.t.act{outline:2px solid var(--acc)}
 .pills{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:8px}
 .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
@@ -1140,7 +1163,7 @@ const I={
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
   isoff:"Aus",isoffT:"Drucker ist ausgeschaltet. Zum Starten oben auf „Einschalten“ klicken.",nores:"Nicht erreichbar",noresT:"Weder Drucker noch Steckdose antworten.",
   states:{IDLE:"Bereit",PREPARE:"Vorbereitung",RUNNING:"Druckt",PAUSE:"Pausiert",FINISH:"Fertig",FAILED:"Fehlgeschlagen",UNKNOWN:"Unbekannt"},
-  lvl:{1:"Schwerer Fehler",2:"Fehler",3:"Warnung",4:"Hinweis"},msgword:"Meldung",printerr:"Druckfehler",lookup:"Den Code im Bambu-Wiki oder in Bambu Studio nachschlagen.",
+  lvl:{1:"Schwerer Fehler",2:"Fehler",3:"Warnung",4:"Hinweis"},msgword:"Meldung",printerr:"Druckfehler",lookup:"Für die Erklärung bei Bambu Lab auf den Code klicken.",
   now:"Gerade",clock:" Uhr",tomorrow:"morgen ",nl:"Düse links (Haupt)",nr:"Düse rechts",nz:"Düse",bed:"Bett",chamber:"Kammer",printing:"druckt",
   ntype:{HS:"Gehärteter Stahl",HH:"Gehärteter Stahl, High Flow",SS:"Edelstahl"},
   speed:"Geschwindigkeit",speeds:{1:"Leise",2:"Standard",3:"Sport",4:"Ludicrous"},fans:"Lüfter",fpart:"Bauteil",faux:"Hilfslüfter",fch:"Kammer",
@@ -1155,7 +1178,7 @@ const I={
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
   isoff:"Off",isoffT:"The printer is switched off. Click “Switch on” above to start it.",nores:"Not reachable",noresT:"Neither printer nor plug respond.",
   states:{IDLE:"Ready",PREPARE:"Preparing",RUNNING:"Printing",PAUSE:"Paused",FINISH:"Finished",FAILED:"Failed",UNKNOWN:"Unknown"},
-  lvl:{1:"Fatal",2:"Error",3:"Warning",4:"Info"},msgword:"Message",printerr:"Print error",lookup:"Look up the code in the Bambu wiki or in Bambu Studio.",
+  lvl:{1:"Fatal",2:"Error",3:"Warning",4:"Info"},msgword:"Message",printerr:"Print error",lookup:"Click the code for the explanation at Bambu Lab.",
   now:"Now",clock:"",tomorrow:"tomorrow ",nl:"Left nozzle (main)",nr:"Right nozzle",nz:"Nozzle",bed:"Bed",chamber:"Chamber",printing:"printing",
   ntype:{HS:"Hardened steel",HH:"Hardened steel, high flow",SS:"Stainless steel"},
   speed:"Speed",speeds:{1:"Silent",2:"Standard",3:"Sport",4:"Ludicrous"},fans:"Fans",fpart:"Part",faux:"Aux",fch:"Chamber",
@@ -1212,7 +1235,7 @@ function render(d){
   $("eta").textContent=t;$("etarow").style.display=""}else $("etarow").style.display="none";
  $("stage").textContent=(active&&s.stage_text)?(L.now+": "+s.stage_text):"";
  const errs=d.errors||[];
- const E=errs.map(e=>`<div class="e"><span class="lvl${n0(e.level)}">${esc(L.lvl[e.level]||L.msgword)}</span>${e.text?` · ${esc(e.text)}`:""} <small>(${esc(e.code)})</small></div>`);
+ const E=errs.map(e=>`<div class="e"><span class="lvl${n0(e.level)}">${esc(L.lvl[e.level]||L.msgword)}</span>${e.text?` · ${esc(e.text)}`:""} <small>(${/^https:\/\/[a-z.]*bambulab\.com\//.test(e.url||"")?`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.code)}</a>`:esc(e.code)})</small></div>`);
  const anyNoText=errs.some(e=>!e.text);
  $("errbox").style.display=E.length?"":"none";$("errs").innerHTML=E.join("")+(anyNoText?`<div class="e"><small>${L.lookup}</small></div>`:"");
  const T=[],n=s.nozzles||[];
