@@ -2038,7 +2038,9 @@ def main():
         for key in DEFAULT_PRIOS:
             if key in po:
                 try:
-                    v = int(po.get(key))
+                    raw = po.get(key).strip().lower()
+                    # "off" (oder aus/none/no/false) = für dieses Ereignis keine Nachricht
+                    v = -2 if raw in ("off", "aus", "none", "no", "false", "nein") else int(raw)
                     if not -2 <= v <= 2:
                         raise ValueError
                     prios[key] = v
@@ -2047,7 +2049,7 @@ def main():
                         f"nehme Standard {DEFAULT_PRIOS[key]}.")
         notify = Pushover(po.get("token"), po.get("user"), prios)
         log("[Pushover] aktiviert – Prioritäten: " +
-            ", ".join(f"{k[5:]}={v}" for k, v in notify.prios.items()))
+            ", ".join(f"{k[5:]}={'off' if v <= -2 else v}" for k, v in notify.prios.items()))
 
     upgrade_ok = {x.strip() for x in
                   ao.get("upgrade_ok_states", "IDLE, UPGRADE_SUCCESS").split(",") if x.strip()}

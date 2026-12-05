@@ -106,6 +106,8 @@ See [`config.ini.example`](config.ini.example) – every option is commented. Af
 
 ### Pushover priorities
 
+Values: `off` = no message for this event (same as `-2`), `-1` = quiet, `0` = normal, `1` = high (also during quiet hours), `2` = emergency (repeats until acknowledged).
+
 | Key | Event | Default |
 |---|---|---|
 | `prio_finish` | print finished | -1 |

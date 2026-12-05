@@ -34,7 +34,7 @@ upgrade_ok_states = IDLE, UPGRADE_SUCCESS
 enabled = false
 token   = YOUR_APP_TOKEN
 user    = YOUR_USER_KEY
-# -2 = keine/none, -1 = still/quiet, 0 = normal, 1 = hoch/high, 2 = Notfall/emergency
+# off = keine Nachricht/no message (auch/also -2), -1 = still/quiet, 0 = normal, 1 = hoch/high, 2 = Notfall/emergency
 prio_finish       = -1   # Druck fertig / print finished
 prio_off          = -1   # Steckdose ausgeschaltet / plug switched off
 prio_delayed      = -1   # Abschalten verzögert / switch-off delayed

@@ -106,6 +106,8 @@ Siehe [`config.ini.example`](config.ini.example) – jede Option ist kommentiert
 
 ### Pushover-Prioritäten
 
+Werte: `off` = keine Nachricht für dieses Ereignis (gleichbedeutend mit `-2`), `-1` = still, `0` = normal, `1` = hoch (auch in Ruhezeiten), `2` = Notfall (wiederholt bis bestätigt).
+
 | Schlüssel | Ereignis | Standard |
 |---|---|---|
 | `prio_finish` | Druck fertig | -1 |
