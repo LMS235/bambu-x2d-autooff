@@ -174,6 +174,10 @@ MSG = {
     "keep_set":       {"de": "Steckdose bleibt nach diesem Druck einmalig an.",
                        "en": "The plug stays on once after this print."},
     "keep_unset":     {"de": "Automatisches Ausschalten wieder aktiv.", "en": "Automatic switch-off active again."},
+    "remain_reset":   {"de": "Restwert für AMS {ams} Fach {slot} zurückgesetzt – es gilt wieder der Wert des Druckers.",
+                       "en": "Remaining value for AMS {ams} slot {slot} reset – the printer's value applies again."},
+    "remain_nores":   {"de": "Für dieses Fach ist nichts gespeichert (keine Bambu-Spule erkannt).",
+                       "en": "Nothing stored for this slot (no Bambu spool detected)."},
     "keep_nojob":     {"de": "Kein Druck überwacht – es gibt nichts auszusetzen.",
                        "en": "No print watched – nothing to skip."},
     # Pushover
@@ -837,6 +841,17 @@ class RemainCache:
                     del self.data[k]
             self._save()
 
+    def reset(self, tray):
+        """Gemerkten Wert einer Spule verwerfen und mit dem aktuell gemeldeten neu beginnen."""
+        k = self._key(tray)
+        if not k:
+            return False
+        self.data.pop(k, None)
+        if self._valid(tray.get("remain")):
+            self.data[k] = {"remain": tray["remain"], "ts": int(time.time())}
+        self._save()
+        return True
+
     def apply(self, trays):
         """Anzeige-Kopie: gemeldeten Wert durch den gemerkten ersetzen, wenn der kleiner ist."""
         out = []
@@ -1191,7 +1206,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .pills{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:8px}
 .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
 .pill.on{border-color:var(--acc);color:var(--acc)}.pill.off{color:var(--mut)}
-.rem{height:4px;background:var(--line);border-radius:2px;margin:6px 4px 0;overflow:hidden}.rem>div{height:100%;background:var(--acc)}
+.rst{position:absolute;top:3px;left:3px;padding:0 4px;font-size:13px;line-height:16px;border:0;background:transparent;color:var(--mut);cursor:pointer}.rst:hover{color:var(--fg)}.rem{height:4px;background:var(--line);border-radius:2px;margin:6px 4px 0;overflow:hidden}.rem>div{height:100%;background:var(--acc)}
 </style></head><body><main>
 <div class="head"><div><h1>Bambu Lab X2D</h1><div class="sub" id="sub">…</div></div>
 <div class="toggles"><div class="lang"><button id="refresh"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button></div>
@@ -1233,7 +1248,7 @@ const col=c=>/^[0-9A-Fa-f]{6}$/.test(c||"")?c:"888888";
 const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
-  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",last:"zuletzt",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
+  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
   isoff:"Aus",isoffT:"Drucker ist ausgeschaltet. Zum Starten oben auf „Einschalten“ klicken.",nores:"Nicht erreichbar",noresT:"Weder Drucker noch Steckdose antworten.",
@@ -1248,7 +1263,7 @@ const I={
   rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler",
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
-  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",last:"last",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
+  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
   isoff:"Off",isoffT:"The printer is switched off. Click “Switch on” above to start it.",nores:"Not reachable",noresT:"Neither printer nor plug respond.",
@@ -1340,7 +1355,7 @@ function render(d){
  $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><span style="text-align:right">${esc(b)}</span></div>`).join("")
   +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div class="pills">${pills}</div></div>`:"");
  $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
- const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r} %</small>`:""}</div>`};
+ const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r} %</small>${t.remain_cached&&t.ams!=null?`<button class="rst" data-ams="${n0(t.ams)}" data-slot="${n0(t.slot)}" title="${esc(L.rstT)}">${esc(L.rst)}</button>`:""}`:""}</div>`};
  // Markierung je Düse: L/R = in dieser Düse geladen, grüner Rahmen = druckt gerade (nur während eines Drucks)
  const marks=(src,ams,slot)=>{const ls=(s.loaded||[]).filter(l=>l.src===src&&l.slot===slot&&(src==="ext"||l.ams===ams));
   return {badge:ls.map(l=>side(l.ext_id)).filter(Boolean).sort().join(" "),on:active&&ls.some(l=>l.ext_id===s.active_extruder)}};
@@ -1357,6 +1372,11 @@ async function sw(what){
  catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}
  busy=false;load()}
 $("btnOn").onclick=()=>sw("on");$("btnOff").onclick=()=>sw("off");
+$("trays").addEventListener("click",async ev=>{const b=ev.target.closest("button.rst");if(!b||!confirm(L.rstQ))return;b.disabled=true;
+ try{const r=await fetch(`api/remain/reset/${n0(b.dataset.ams)}/${n0(b.dataset.slot)}?lang=${lang}`,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
+  $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}
+ catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}
+ load()});
 $("btnKeep").onclick=async()=>{const b=$("btnKeep");b.disabled=true;
  try{const r=await fetch("api/keep/"+(last&&last.keep_on?"off":"on")+"?lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
   $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}
@@ -1436,6 +1456,16 @@ class Controller:
             self.printer.push_all()
         self._plug_cache = (0.0, None)        # Steckdose ebenfalls neu abfragen
         return True
+
+    def reset_remain(self, ams, slot, lang="de"):
+        """Gemerkten Restwert der Spule in AMS/Fach verwerfen (z. B. nach Refill mit alten Chips)."""
+        snap = self.printer.snapshot() if self.printer.connected else None
+        tray = next((t for t in (snap or {}).get("trays") or []
+                     if t.get("ams") == ams and t.get("slot") == slot), None)
+        if not tray or not self.remain.reset(tray):
+            return False, tr("remain_nores", lang)
+        log(f"[Restwerte] AMS {ams + 1} Fach {slot + 1}: gemerkter Wert zurückgesetzt.")
+        return True, tr("remain_reset", lang, ams=ams + 1, slot=slot + 1)
 
     def keep_on(self, value, lang="de"):
         """Ausschalten nach dem laufenden Druck einmalig aussetzen bzw. wieder aktivieren."""
@@ -1540,6 +1570,9 @@ def start_web(ctrl, port):
                 ok, msg = ctrl.switch_off(lang)
             elif path in ("/api/keep/on", "/api/keep/off"):
                 ok, msg = ctrl.keep_on(path.endswith("/on"), lang)
+            elif re.fullmatch(r"/api/remain/reset/\d{1,2}/\d{1,2}", path):
+                ams, slot = (int(x) for x in path.rsplit("/", 2)[1:])
+                ok, msg = ctrl.reset_remain(ams, slot, lang)
             else:
                 return self._json(404, {"ok": False, "message": "not found"})
             self._json(200, {"ok": ok, "message": msg})
