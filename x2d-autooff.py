@@ -1740,6 +1740,11 @@ class Recordings:
                             tl_thumbs = {n for n, _, _ in self._list(ftp, "/timelapse/thumbnail/")}
                         except ftplib.all_errors:
                             tl_thumbs = set()
+                        try:     # Druckdateien: Zeitpunkt des Sendens = Druckstart -> Name als Rückfall
+                            sent = [(n[:-len(".gcode.3mf")], t) for n, _, t in self._list(ftp, "/cache/")
+                                    if n.endswith(".gcode.3mf")]
+                        except ftplib.all_errors:
+                            sent = []
                     finally:
                         try:
                             ftp.quit()
@@ -1753,11 +1758,18 @@ class Recordings:
             prints = self.history.prints() if self.history else []
             groups = group_recordings(rec, thumbs, prints)
             for g in groups:
+                if not g["job"]:
+                    near = [(abs(g["start"] - t), n) for n, t in sent if -2 * 60 <= g["start"] - t <= 20 * 60]
+                    if near:
+                        g["job"] = min(near)[1]
+            for g in groups:
                 first = g["files"][0]["name"][:-4] + ".jpg"
                 last = g["files"][-1]["name"][:-4] + ".jpg"
                 g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
             data = {"groups": groups,
-                    "timelapse": [{"name": n, "size": s, "end": t, "job": timelapse_job(t, prints),
+                    "timelapse": [{"name": n, "size": s, "end": t,
+                                   "job": timelapse_job(t, prints) or next(
+                                       (g["job"] for g in groups if g["job"] and -5 * 60 <= t - g["end"] <= 20 * 60), None),
                                    "thumb": n.rsplit(".", 1)[0] + ".jpg" if n.rsplit(".", 1)[0] + ".jpg" in tl_thumbs else None}
                                   for n, s, t in sorted(tl, key=lambda x: -x[2])],
                     "tl_thumbs": tl_thumbs,
