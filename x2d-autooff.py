@@ -1460,7 +1460,7 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
   const day=dt(g.start,{weekday:"short",day:"numeric",month:"numeric"}),t1=dt(g.start,{hour:"2-digit",minute:"2-digit"}),t2=dt(g.end,{hour:"2-digit",minute:"2-digit"});
   h+=`<div class="rg" data-i="${i}">${g.thumb&&isName(g.thumb)?`<img loading="lazy" alt="" src="api/rec/thumb/${esc(g.thumb)}">`:`<div class="noimg"></div>`}
    <div>${g.job?`<b>${esc(g.job)}</b><br><small class="auto">${esc(day)} ${esc(t1)}–${esc(t2)}</small>`:`<b>${esc(day)} ${esc(t1)}–${esc(t2)}</b>`}${g.remove?`<span class="tag">${esc(d.dry_run?L.recDelDry:L.recDel)}</span>`:""}<br>
-   <small class="auto">${esc(fmtMin(mins))} · ${esc(gb(g.size))} · ${n0(g.files.length)} ${esc(L.recParts)}</small>
+   <small class="auto">${esc(fmtMin(mins))} · ${esc(gb(g.size))} · ${n0(g.files.length)} ${esc(g.files.length===1?L.recPart:L.recParts)}</small>
    <div class="gact"><a href="#" data-all="${i}">▶ ${esc(L.recPlayAll)}</a></div></div></div>
    <div class="parts" id="parts${i}">${g.files.filter(f=>isName(f.name)).map((f,k)=>`<div><span>${esc(L.recPart)} ${k+1} · ${esc(L.recUntil)} ${esc(dt(f.end,{hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(f.size))}</span>
     <span><a href="#" data-gi="${i}" data-k="${k}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`});
