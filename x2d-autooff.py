@@ -907,6 +907,8 @@ class AutoOff:
         self.pending = self.store.load()     # gemerkte Überwachung aus der Zeit vor dem Neustart
         self.keep_on = False                 # "Ausschalten einmalig aussetzen"
         if self.pending and self.pending.get("watching"):
+            # gleich anzeigen, nicht erst nach der Prüfung (sonst wirkt der Knopf kurz zurückgesetzt)
+            self.keep_on = bool(self.pending.get("keep_on"))
             log(f"[Status] Gemerkte Überwachung gefunden: '{self.pending.get('job')}' "
                 f"(Auftrag {self.pending.get('task_id')}) – prüfe nach Verbindung.")
         else:
