@@ -144,6 +144,16 @@ Mit `[recordings] enabled = true` liest der Dienst den Stick per **FTPS** (Port 
 
 Hinweis: Der X2D legt Zeitraffer im internen Speicher ab, an den man per FTPS nicht herankommt. Beim Senden aus Bambu Studio (Symbol neben „Zeitraffer“) oder Bambu Handy lässt sich „Extern“ als Ziel wählen; ist der Stick voll, weicht der Drucker ohne Meldung auf den internen Speicher aus. Ob der Browser die Aufnahmen abspielen kann, hängt von ihrem Videoformat ab.
 
+### Backup aufs NAS
+
+Mit `[backup] enabled = true` kopiert der Dienst zusätzlich vom USB-Stick nach `dir` (z. B. ein NAS-Mount):
+
+- `timelapse = true` – Zeitraffer mit Vorschaubild → `Zeitraffer/2026-12-05_13-40_<Modell>.mp4`
+- `printfiles = true` – Druckdateien → `Druckdateien/2026-12-05_12-34_<Modell>.gcode.3mf` (lassen sich ohne neues Slicen wieder an den Drucker schicken)
+- `videos = false` – volle Aufnahmen → `Videos/<Datum>_<Modell>/…` (rund 1,5 GB pro Stunde Druck; das Aufräumen auf dem Stick wartet dann, bis ein Druck gesichert ist)
+
+Jede Datei wird einmal kopiert, auf dem Ziel wird nie gelöscht. Geschrieben wird nur, wenn `dir` auf einem eingehängten Dateisystem liegt (nicht auf `/`) – fehlt das NAS, wartet das Backup, statt die eigene Platte vollzuschreiben. Wegen `ProtectSystem=strict` muss das Ziel in der Unit freigegeben werden: `ReadWritePaths=-/pfad/zum/ziel`, danach `systemctl daemon-reload`. Das Webinterface zeigt den Backup-Stand unter „Aufnahmen“.
+
 ## Fehlertexte
 
 Der Drucker schickt nur Fehlercodes (z. B. `0C00_8005`). Die passenden Texte stammen aus den Tabellen, die Bambu Studio mitbringt. Diese stehen unter der AGPL-3.0 und sind deshalb **nicht Teil dieses Projekts**: Das Script lädt sie selbst aus dem GitHub-Repository von Bambu Lab (`raw.githubusercontent.com/bambulab/BambuStudio/…/resources/hms/`), speichert sie in `/var/lib/x2d-autooff/` zwischen und aktualisiert sie wöchentlich. Welche Tabelle passt, ergibt sich aus den ersten drei Zeichen der Seriennummer (X2D: `20P`). Klappt der Download nicht, werden nur die Codes angezeigt.

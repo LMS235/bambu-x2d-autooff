@@ -56,6 +56,20 @@ cleanup          = true    # ältere automatisch löschen (nur wenn der Drucker 
 cleanup_dry_run  = true    # erst testen: nur ins Log schreiben, was gelöscht würde / test first: only log what would be deleted
 # tls_fingerprint =        # nur nötig, falls der Speicherzugang ein anderes Zertifikat hat als MQTT / only if storage uses another cert
 
+[backup]
+# Zeitraffer und Druckdateien vom USB-Stick zusätzlich sichern, z. B. auf ein NAS (braucht [recordings]).
+# Also copy timelapses and print files from the USB stick, e.g. to a NAS (needs [recordings]).
+# Auf dem Ziel wird nie gelöscht. Nur wenn der Ordner auf einem eingehängten Laufwerk liegt.
+# Nothing is ever deleted there. Only if the folder is on a mounted drive.
+# systemd: ReadWritePaths=-<dir> in der Unit ergänzen / add to the unit.
+enabled    = false
+dir        = /mnt/nas/x2d-printer
+timelapse  = true    # Zeitraffer (+ Vorschaubild) / timelapses (+ preview)
+printfiles = true    # Druckdateien (.gcode.3mf) / print files
+videos     = false   # volle Aufnahmen – rund 1,5 GB pro Stunde Druck! Löschen auf dem Stick wartet, bis gesichert
+                     # full recordings – about 1.5 GB per hour of printing! Cleanup waits until backed up
+timezone   = Europe/Berlin   # für die Dateinamen / for the file names
+
 [web]
 enabled = false
 port    = 8088           # lauscht nur auf 127.0.0.1 / listens on 127.0.0.1 only

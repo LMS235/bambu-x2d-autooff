@@ -166,6 +166,16 @@ With `[recordings] enabled = true` the service reads the stick over **FTPS** (po
 
 Note: on the X2D, timelapses are stored in the printer's internal storage, which is not reachable over FTPS. When sending a print from Bambu Studio (icon next to *Timelapse*) or Bambu Handy, *External* can be chosen as timelapse target; if the stick is full, the printer silently falls back to internal storage. Whether the browser can play the recordings depends on their video codec.
 
+### Backup to a NAS
+
+With `[backup] enabled = true` the service additionally copies from the USB stick into `dir` (e.g. a NAS mount):
+
+- `timelapse = true` – timelapses with preview image → `Zeitraffer/2026-12-05_13-40_<model>.mp4`
+- `printfiles = true` – print files → `Druckdateien/2026-12-05_12-34_<model>.gcode.3mf` (can be sent to the printer again without slicing)
+- `videos = false` – full recordings → `Videos/<date>_<model>/…` (about 1.5 GB per hour of printing; cleanup on the stick then waits until a print is backed up)
+
+Every file is copied once, nothing is ever deleted at the target. The backup only writes if `dir` is on a mounted file system other than `/` – if the NAS is missing, it waits instead of filling the local disk. Because of `ProtectSystem=strict`, the target must be allowed in the unit: `ReadWritePaths=-/path/to/target`, then `systemctl daemon-reload`. The web interface shows the backup status under *Recordings*.
+
 ## Error texts
 
 The printer only sends error codes (e.g. `0C00_8005`). The matching texts come from the tables that ship with Bambu Studio. They are licensed under the AGPL-3.0 and are therefore **not included** in this project: the script downloads them itself from Bambu Lab's GitHub repository (`raw.githubusercontent.com/bambulab/BambuStudio/…/resources/hms/`), caches them in `/var/lib/x2d-autooff/` and refreshes them weekly. The table is chosen by the first three characters of the serial number (X2D: `20P`). If the download is not possible, only the codes are shown.

@@ -1281,7 +1281,7 @@ const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
-  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",recFull:"Volle Aufnahmen",
+  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar – wartet",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
   recNoTl:"Keine Zeitraffer auf dem USB-Stick. Beim Senden in Bambu Studio (Symbol neben „Zeitraffer“) oder in Bambu Handy „Extern“ als Ziel wählen – ist der Stick voll, landen sie sonst intern.",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
@@ -1299,7 +1299,7 @@ const I={
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
-  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",recFull:"Full recordings",
+  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable – waiting",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
   recNoTl:"No timelapses on the USB stick. When sending from Bambu Studio (icon next to “Timelapse”) or Bambu Handy, choose “External” as target – if the stick is full they go to internal storage.",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
@@ -1450,6 +1450,7 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  recData=d;if(!d.ok){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(L.recErr)}: ${esc(d.error)}</div>`;return}
  const info=d.cleanup?(L.recKeep.replace("{n}",n0(d.keep))+(d.dry_run?" "+L.recKeepDry:"")):L.recNoClean;
  let h="";
+ if(d.backup){const b=d.backup;h+=`<div class="auto"><small>${esc(L.recBackup)}: ${esc(b.dir)} · ${n0(b.files)} ${esc(L.recBackupFiles)}${b.videos?` + ${n0(b.videos)} ${esc(L.recParts)}`:""}${b.last_ok?" · "+esc(L.recBackupLast)+" "+esc(dt(b.last_ok,{hour:"2-digit",minute:"2-digit"})):""}${b.error?` · <span style="color:var(--warn)">${esc(b.error==="target"?L.recBackupNoTarget:L.recBackupErr)}</span>`:""}</small></div>`}
  h+=`<div class="sec">${esc(L.recTl)}</div>`;
  h+=d.timelapse.length?d.timelapse.filter(t=>isName(t.name)).map(t=>{const when=dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});
    return `<div class="rg tl" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+when)}">${t.thumb&&isName(t.thumb)?`<img loading="lazy" alt="" src="api/rec/tlthumb/${esc(t.thumb)}">`:`<div class="noimg"></div>`}
@@ -1698,6 +1699,7 @@ class Recordings:
         self._fp_warned = False
         self.error = None
         self.busy = False                             # True, solange gelöscht wird
+        self.backup = None
 
     # ---- Verbindung -------------------------------------------------------
     def _connect(self):
@@ -1741,10 +1743,10 @@ class Recordings:
                         except ftplib.all_errors:
                             tl_thumbs = set()
                         try:     # Druckdateien: Zeitpunkt des Sendens = Druckstart -> Name als Rückfall
-                            sent = [(n[:-len(".gcode.3mf")], t) for n, _, t in self._list(ftp, "/cache/")
-                                    if n.endswith(".gcode.3mf")]
+                            cache = [x for x in self._list(ftp, "/cache/") if x[0].endswith(".gcode.3mf")]
                         except ftplib.all_errors:
-                            sent = []
+                            cache = []
+                        sent = [(n[:-len(".gcode.3mf")], t) for n, _, t in cache]
                     finally:
                         try:
                             ftp.quit()
@@ -1773,6 +1775,7 @@ class Recordings:
                                    "thumb": n.rsplit(".", 1)[0] + ".jpg" if n.rsplit(".", 1)[0] + ".jpg" in tl_thumbs else None}
                                   for n, s, t in sorted(tl, key=lambda x: -x[2])],
                     "tl_thumbs": tl_thumbs,
+                    "cache": cache,
                     "thumbs": set(thumbs)}
             self._cache = (time.time(), data)
             return data
@@ -1790,6 +1793,7 @@ class Recordings:
             return {"ok": False, "error": self.error or "?"}
         gone = {g["id"] for g in self.plan(data)} if self.cleanup else set()
         return {"ok": True, "keep": self.keep, "cleanup": self.cleanup, "dry_run": self.dry_run,
+                "backup": self.backup.status() if self.backup else None,
                 "groups": [{"id": g["id"], "start": g["start"], "end": g["end"], "size": g["size"], "job": g["job"],
                             "thumb": g["thumb"], "remove": g["id"] in gone,
                             "files": [{"name": f["name"], "size": f["size"], "end": f["end"]} for f in g["files"]]}
@@ -1811,6 +1815,12 @@ class Recordings:
             self._last_plan = None
             return
         victims = [g for g in victims if time.time() - g["end"] > 15 * 60]
+        if self.backup is not None and self.backup.videos:
+            waiting = [g for g in victims if self.backup.pending(g)]
+            if waiting and self._last_plan != ("wait", len(waiting)):
+                self._last_plan = ("wait", len(waiting))
+                log(f"[Aufnahmen] {len(waiting)} Druck(e) noch nicht gesichert – Löschen wartet aufs Backup.")
+            victims = [g for g in victims if not self.backup.pending(g)]
         if not victims:
             return                                    # zu frisch – lieber später
         names = [f["name"] for g in victims for f in g["files"]]
@@ -1910,6 +1920,11 @@ class Recordings:
             finally:
                 ftp.close()        # Übertragung evtl. abgebrochen -> Verbindung einfach schließen
 
+    def fetch_to(self, path, target):
+        """Datei vom Drucker in eine lokale Datei schreiben (für das Backup)."""
+        with open(target, "wb") as fh:
+            self.stream(path, 0, None, fh.write)
+
     def read_small(self, path, limit=2_000_000):
         out = bytearray()
 
@@ -1920,6 +1935,136 @@ class Recordings:
         self.stream(path, 0, None, w)
         return bytes(out)
 
+
+
+class Backup:
+    """Sichert Zeitraffer (mit Vorschaubild) und Druckdateien vom USB-Stick zusätzlich in einen
+    Ordner, z. B. auf einem NAS. Dort wird nie etwas gelöscht. Geschrieben wird nur, wenn der
+    Ordner wirklich auf einem eingehängten Netzlaufwerk liegt – fehlt das NAS, wartet das Backup,
+    statt unbemerkt die eigene Platte vollzuschreiben."""
+    BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+    def __init__(self, rec, directory, timelapse=True, printfiles=True, videos=False, tz="UTC", state_dir=None):
+        self.rec = rec
+        self.dir = Path(directory)
+        self.timelapse, self.printfiles, self.videos = timelapse, printfiles, videos
+        try:
+            from zoneinfo import ZoneInfo
+            self.tz = ZoneInfo(tz)
+        except Exception:
+            from datetime import timezone
+            self.tz = timezone.utc
+            log(f"[Backup] Zeitzone '{tz}' unbekannt – nehme UTC.")
+        self.state = Path(state_dir) / "backup.json" if state_dir else None
+        self.done = {}
+        if self.state and self.state.exists():
+            try:
+                self.done = json.loads(self.state.read_text(encoding="utf-8"))
+            except Exception:
+                self.done = {}
+        self.last_ok = None
+        self.last_error = None
+        self._warned = False
+
+    def _stamp(self, t):
+        from datetime import datetime
+        return datetime.fromtimestamp(t, self.tz).strftime("%Y-%m-%d_%H-%M")
+
+    def _clean(self, name):
+        return self.BAD.sub("_", name).strip(" .")[:150] or "Druck"
+
+    def _target_ok(self):
+        """Ziel vorhanden und auf einem anderen Dateisystem als / (also wirklich das NAS)?"""
+        try:
+            if not self.dir.is_dir():
+                return False
+            return os.stat(self.dir).st_dev != os.stat("/").st_dev
+        except OSError:
+            return False
+
+    def pending(self, group):
+        """Sind noch Teile dieses Drucks nicht gesichert? (Dann darf das Aufräumen nicht löschen.)"""
+        return self.videos and any(f"rec:{f['name']}:{f['size']}" not in self.done for f in group["files"])
+
+    def _copy(self, src, sub, name, key):
+        folder = self.dir / sub
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / name
+        if target.exists():
+            self.done[key] = str(target)
+            return False
+        part = folder / (name + ".part")
+        try:
+            self.rec.fetch_to(src, part)
+            os.replace(part, target)
+        finally:
+            if part.exists():
+                part.unlink()
+        self.done[key] = str(target)
+        log(f"[Backup] gesichert: {sub}/{name}")
+        return True
+
+    def run(self):
+        if not self._target_ok():
+            if not self._warned:
+                self._warned = True
+                log(f"[Backup] Ziel {self.dir} nicht erreichbar oder kein eingehängtes Laufwerk – Backup wartet.")
+            self.last_error = "target"
+            return
+        self._warned = False
+        data = self.rec.overview(force=True)
+        if data is None:
+            return
+        now, n = time.time(), 0
+        try:
+            if self.timelapse:
+                for t in data["timelapse"]:
+                    key = f"tl:{t['name']}:{t['size']}"
+                    if key in self.done or now - t["end"] < 120:
+                        continue
+                    base = f"{self._stamp(t['end'])}_{self._clean(t.get('job') or t['name'].rsplit('.', 1)[0])}"
+                    n += self._copy(f"/timelapse/{t['name']}", "Zeitraffer", base + "." + t["name"].rsplit(".", 1)[1], key)
+                    jpg = t["name"].rsplit(".", 1)[0] + ".jpg"
+                    if jpg in data["tl_thumbs"]:
+                        self._copy(f"/timelapse/thumbnail/{jpg}", "Zeitraffer", base + ".jpg", "th:" + key)
+            if self.videos:
+                for g in data["groups"]:
+                    if now - g["end"] < 15 * 60:
+                        continue                      # läuft vermutlich noch
+                    folder = f"Videos/{self._stamp(g['start'])}_{self._clean(g.get('job') or 'Druck')}"
+                    for f in g["files"]:
+                        key = f"rec:{f['name']}:{f['size']}"
+                        if key not in self.done:
+                            n += self._copy(f"/ipcam/{f['name']}", folder, f["name"], key)
+            if self.printfiles:
+                for name, size, mtime in data["cache"]:
+                    key = f"gc:{name}:{size}:{mtime}"
+                    if key in self.done or now - mtime < 120:
+                        continue
+                    n += self._copy(f"/cache/{name}", "Druckdateien",
+                                    f"{self._stamp(mtime)}_{self._clean(name[:-len('.gcode.3mf')])}.gcode.3mf", key)
+            self.last_ok, self.last_error = time.time(), None
+        except Exception as e:
+            self.last_error = type(e).__name__
+            log(f"[Backup] fehlgeschlagen: {type(e).__name__}: {e}".replace(self.rec.code, "***"))
+        finally:
+            if n or self.done:
+                self._save()
+
+    def status(self):
+        return {"dir": str(self.dir), "files": sum(1 for k in self.done if not k.startswith(("th:", "rec:"))),
+                "videos": sum(1 for k in self.done if k.startswith("rec:")),
+                "last_ok": self.last_ok, "error": self.last_error}
+
+    def _save(self):
+        if not self.state:
+            return
+        try:
+            tmp = self.state.with_suffix(".btmp")
+            tmp.write_text(json.dumps(self.done), encoding="utf-8")
+            os.replace(tmp, self.state)
+        except Exception as e:
+            log(f"[Backup] Merkliste nicht gespeichert: {e}")
 
 
 class Controller:
@@ -2277,6 +2422,27 @@ def main():
                 time.sleep(120)
         threading.Thread(target=rec_loop, daemon=True).start()
         auto.hold = lambda: rec.busy
+
+        if cfg.has_section("backup") and cfg["backup"].getboolean("enabled", False) and cfg["backup"].get("dir", "").strip():
+            bc = cfg["backup"]
+            rec.backup = Backup(rec, bc["dir"].strip(), timelapse=bc.getboolean("timelapse", True),
+                                printfiles=bc.getboolean("printfiles", True), videos=bc.getboolean("videos", False),
+                                tz=bc.get("timezone", "UTC").strip(),
+                                state_dir=os.environ.get("STATE_DIRECTORY"))
+            what = [w for w, on in (("Zeitraffer", rec.backup.timelapse), ("Druckdateien", rec.backup.printfiles),
+                                    ("Videos", rec.backup.videos)) if on]
+            log(f"[Backup] aktiv – Ziel {bc['dir'].strip()} ({', '.join(what) or 'nichts ausgewählt'}).")
+
+            def backup_loop():          # eigener Faden: ein hängendes NAS bremst sonst nichts aus
+                time.sleep(90)
+                while True:
+                    try:
+                        if printer.connected and time.time() - printer.last_msg < 600:
+                            rec.backup.run()
+                    except Exception as e:
+                        log(f"[Backup] Fehler: {type(e).__name__}: {e}")
+                    time.sleep(600)
+            threading.Thread(target=backup_loop, daemon=True).start()
     ctrl = Controller(printer, plug, auto, notify, remain, rec)
     if cfg.has_section("web") and cfg["web"].getboolean("enabled", False):
         start_web(ctrl, cfg["web"].getint("port", 8088))
