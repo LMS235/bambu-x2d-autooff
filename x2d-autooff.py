@@ -1796,7 +1796,7 @@ class Recordings:
                             cache = [x for x in self._list(ftp, "/cache/") if x[0].endswith(".gcode.3mf")]
                         except ftplib.all_errors:
                             cache = []
-                        sent = [(n[:-len(".gcode.3mf")], t) for n, _, t in cache]
+                        sent = [(n[:-len(".gcode.3mf")], t) for n, _, t in cache + self._sent_before()]
                     finally:
                         try:
                             ftp.quit()
@@ -1819,12 +1819,26 @@ class Recordings:
                 last = g["files"][-1]["name"][:-4] + ".jpg"
                 g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
             data = {"groups": groups,
-                    "timelapse": timelapse_items(tl, tl_thumbs, prints, groups, cache, printer_offset(rec, thumbs)),
+                    "timelapse": timelapse_items(tl, tl_thumbs, prints, groups, cache + self._sent_before(),
+                                                 printer_offset(rec, thumbs)),
                     "tl_thumbs": tl_thumbs,
                     "cache": cache,
                     "thumbs": set(thumbs)}
             self._cache = (time.time(), data)
             return data
+
+    def _sent_before(self):
+        """Druckdateien, die das Backup schon gesichert hat – der Drucker löscht alte aus /cache,
+        die Namen und Sendezeiten bleiben so für die Zuordnung erhalten."""
+        out = list(self.backup.known_sends) if self.backup else []
+        for k in (self.backup.done if self.backup else {}):
+            if k.startswith("gc:"):
+                try:
+                    name, size, mtime = k[3:].rsplit(":", 2)
+                    out.append((name, int(float(size)), int(float(mtime))))
+                except ValueError:
+                    pass
+        return out
 
     def plan(self, data):
         """Welche Drucke fallen beim Aufräumen weg? Nie der neueste, nie ein laufender."""
@@ -2014,6 +2028,7 @@ class Backup:
         self.next_try = 0.0
         self.offline_since = None
         self._probe = None
+        self.known_sends = []          # (Name, Größe, Sendezeit) aus dem Ordner Druckdateien auf dem Ziel
 
     def probe(self, timeout=60):
         """Ziel prüfen – mit Zeitlimit, denn ein ausgeschaltetes NAS kann den Zugriff
@@ -2108,12 +2123,29 @@ class Backup:
                     n += self._copy(f"/cache/{name}", "Druckdateien",
                                     f"{self._stamp(mtime)}_{self._clean(name[:-len('.gcode.3mf')])}.gcode.3mf", key)
             self.last_ok, self.last_error = time.time(), None
+            self._scan_printfiles()
         except Exception as e:
             self.last_error = type(e).__name__
             log(f"[Backup] fehlgeschlagen: {type(e).__name__}: {e}".replace(self.rec.code, "***"))
         finally:
             if n or self.done:
                 self._save()
+
+    def _scan_printfiles(self):
+        """Gesicherte Druckdateien einlesen (Name + Sendezeit aus dem Dateinamen) – so bleiben
+        Modellnamen für alte Zeitraffer erhalten, auch wenn der Drucker die Datei längst gelöscht hat.
+        Läuft im Backup-Faden, nie im Webinterface (ein schlafendes NAS könnte blockieren)."""
+        from datetime import datetime
+        out = []
+        try:
+            for f in (self.dir / "Druckdateien").iterdir():
+                m = re.match(r"(\d{4}-\d\d-\d\d_\d\d-\d\d)_(.+)\.gcode\.3mf$", f.name)
+                if m:
+                    t = datetime.strptime(m.group(1), "%Y-%m-%d_%H-%M").replace(tzinfo=self.tz).timestamp()
+                    out.append((m.group(2) + ".gcode.3mf", 0, int(t)))
+        except OSError:
+            return
+        self.known_sends = out
 
     def status(self):
         return {"dir": str(self.dir), "next_try": self.next_try if self.offline_since else None, "files": sum(1 for k in self.done if not k.startswith(("th:", "rec:"))),
