@@ -1605,6 +1605,48 @@ def group_recordings(files, thumbs=None, prints=None, gap_s=15 * 60):
     return groups
 
 
+TL_NAME_RE = re.compile(r"video_(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)")
+
+
+def timelapse_items(tl, tl_thumbs, prints, groups, cache):
+    """Zeitraffer mit echter Uhrzeit und Modellnamen.
+    Die Uhrzeit steht im Dateinamen (in der Zeitzone des Druckers). Den Versatz zur UTC lernen
+    wir aus den Dateien selbst: bei frisch geschriebenen passen Name und Dateizeit zusammen.
+    Kopierte Zeitraffer (Datei-Zeit = Kopierzeitpunkt) bekommen so trotzdem ihr echtes Datum."""
+    rows = []
+    for n, s, t in tl:
+        m = TL_NAME_RE.search(n)
+        stamp = calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)) if m else None
+        rows.append({"name": n, "size": s, "mtime": t, "stamp": stamp})
+    offs = {}
+    for r in rows:
+        if r["stamp"] is not None:
+            h = round((r["stamp"] - r["mtime"]) / 3600)
+            if -14 <= h <= 14 and abs(r["stamp"] - h * 3600 - r["mtime"]) < 300:
+                offs.setdefault(h, []).append(r["mtime"])
+    off = max(offs, key=lambda h: (len(offs[h]), max(offs[h]))) if offs else None
+    for r in rows:
+        r["end"] = r["stamp"] - off * 3600 if (off is not None and r["stamp"] is not None) else r["mtime"]
+    # Druckdateien: Zeitpunkt des Sendens. Zu jedem Zeitraffer gehört die zuletzt davor gesendete
+    # Datei – aber nur, wenn dazwischen kein anderer Zeitraffer endete (sonst lieber kein Name).
+    sends = sorted((t, n[:-len(".gcode.3mf")]) for n, _, t in cache)
+    ends = sorted(r["end"] for r in rows)
+    out = []
+    for r in sorted(rows, key=lambda x: -x["end"]):
+        job = timelapse_job(r["end"], prints) or next(
+            (g["job"] for g in groups if g["job"] and -5 * 60 <= r["end"] - g["end"] <= 20 * 60), None)
+        if not job:
+            before = [x for x in sends if x[0] <= r["end"] and r["end"] - x[0] <= 48 * 3600]
+            if before:
+                st, nm = before[-1]
+                if not any(st < e < r["end"] for e in ends):
+                    job = nm
+        jpg = r["name"].rsplit(".", 1)[0] + ".jpg"
+        out.append({"name": r["name"], "size": r["size"], "end": r["end"], "job": job,
+                    "thumb": jpg if jpg in tl_thumbs else None})
+    return out
+
+
 def timelapse_job(t, prints):
     """Zeitraffer entsteht am Druckende -> zum Druck, der kurz davor (bis 20 min) geendet hat."""
     best = None
@@ -1769,11 +1811,7 @@ class Recordings:
                 last = g["files"][-1]["name"][:-4] + ".jpg"
                 g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
             data = {"groups": groups,
-                    "timelapse": [{"name": n, "size": s, "end": t,
-                                   "job": timelapse_job(t, prints) or next(
-                                       (g["job"] for g in groups if g["job"] and -5 * 60 <= t - g["end"] <= 20 * 60), None),
-                                   "thumb": n.rsplit(".", 1)[0] + ".jpg" if n.rsplit(".", 1)[0] + ".jpg" in tl_thumbs else None}
-                                  for n, s, t in sorted(tl, key=lambda x: -x[2])],
+                    "timelapse": timelapse_items(tl, tl_thumbs, prints, groups, cache),
                     "tl_thumbs": tl_thumbs,
                     "cache": cache,
                     "thumbs": set(thumbs)}
