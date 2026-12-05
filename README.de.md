@@ -136,7 +136,7 @@ Ist die Videoaufnahme eingeschaltet, nimmt der X2D jeden Druck vollständig auf 
 
 Mit `[recordings] enabled = true` liest der Dienst den Stick per **FTPS** (Port 990, Benutzer `bblp`, gleicher Access Code, Zertifikat wird gegen `tls_fingerprint` geprüft):
 
-- **Webinterface → Aufnahmen**: ein Eintrag pro Druck mit Datum, Dauer, Größe und Vorschaubild; per Klick die einzelnen Teile, jeweils im Browser abspielbar (mit Spulen) oder zum Herunterladen. Zeitraffer aus dem Ordner `timelapse` stehen ebenfalls dort.
+- **Webinterface → Aufnahmen**: ein Eintrag pro Druck mit Datum, Dauer, Größe und Vorschaubild; per Klick die einzelnen Teile, jeweils im Browser abspielbar (mit Spulen) oder zum Herunterladen. „Ganzen Druck abspielen“ spielt alle Teile nacheinander; „Als ein Video herunterladen“ setzt sie ohne Neukodierung zu einer Datei zusammen (braucht `ffmpeg` auf dem Server: `apt install ffmpeg`). Zeitraffer aus dem Ordner `timelapse` stehen ebenfalls dort.
 - **Aufräumen**: Nur die vollen Aufnahmen der letzten `keep_recordings` Drucke bleiben, ältere Teile (samt Vorschaubild) werden gelöscht. Einen Druck erkennt das Script an der Lücke zwischen den Aufnahmen und am kürzeren letzten Teil. Aufgeräumt wird nur, wenn der Drucker ruhig ist und die letzte Aufnahme ein paar Minuten vorbei ist, nie während eines Drucks – und das automatische Abschalten wartet, solange gelöscht wird. Zeitraffer werden nie gelöscht.
 - `cleanup_dry_run = true` (Standard) schreibt nur ins Log, was gelöscht würde – prüfen mit `journalctl -u x2d-autooff | grep Aufnahmen`, danach auf `false` stellen.
 

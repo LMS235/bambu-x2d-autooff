@@ -158,7 +158,7 @@ With video recording switched on, the X2D records every print in full on its USB
 
 With `[recordings] enabled = true` the service reads the stick over **FTPS** (port 990, user `bblp`, same access code, certificate checked against `tls_fingerprint`):
 
-- **Web interface → Recordings**: one entry per print with date, duration, size and preview image; click it to see the parts, each can be played in the browser (with seeking) or downloaded. Timelapses from the `timelapse` folder are listed too.
+- **Web interface → Recordings**: one entry per print with date, duration, size and preview image; click it to see the parts, each can be played in the browser (with seeking) or downloaded. *Play whole print* plays all parts one after another; *Download as one video* joins them into a single file without re-encoding (needs `ffmpeg` on the server: `apt install ffmpeg`). Timelapses from the `timelapse` folder are listed too.
 - **Cleanup**: only the full recordings of the last `keep_recordings` prints stay, older parts (and their preview images) are deleted. A print is recognised by the gap between recordings and by its shorter last part. Cleanup only runs while the printer is idle and the last recording ended a few minutes ago, never during a print – and the automatic switch-off waits while files are being deleted. Timelapses are never deleted.
 - `cleanup_dry_run = true` (default) only logs what would be deleted – check it with `journalctl -u x2d-autooff | grep Aufnahmen`, then set it to `false`.
 

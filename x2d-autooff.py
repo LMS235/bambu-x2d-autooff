@@ -1225,6 +1225,8 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .parts a{color:var(--acc);text-decoration:none;margin-left:10px}.parts a:hover{text-decoration:underline}
 #recs .auto{margin:8px 0}#player{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
 .pbox{background:var(--card);border-radius:10px;padding:10px;max-width:960px;width:100%;position:relative}.pbox video{width:100%;max-height:75vh;background:#000;border-radius:6px}
+.pnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.pnav button{padding:2px 12px}
+.gact{margin-top:4px;font-size:13px}.gact a{color:var(--acc);text-decoration:none;margin-right:14px}.gact a:hover{text-decoration:underline}
 #pclose{position:absolute;top:-14px;right:-6px;border-radius:50%;width:30px;height:30px;padding:0}
 .rst{position:absolute;top:3px;left:3px;padding:0 4px;font-size:13px;line-height:16px;border:0;background:transparent;color:var(--mut);cursor:pointer}.rst:hover{color:var(--fg)}.rem{height:4px;background:var(--line);border-radius:2px;margin:6px 4px 0;overflow:hidden}.rem>div{height:100%;background:var(--acc)}
 </style></head><body><main>
@@ -1259,7 +1261,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 <div class="card"><div class="auto" id="amsinfo" style="margin-bottom:8px">AMS</div><div class="trays" id="trays"></div>
 <div id="extbox" style="display:none"><div class="auto" style="margin:14px 0 8px" data-t="extspool">Externe Spule</div><div class="trays" id="ext"></div></div></div>
 <div class="card" id="reccard" style="display:none"><div class="rechead"><span class="auto" data-t="recs">Aufnahmen</span><button id="btnRec" data-t="recShow">Anzeigen</button></div><div id="recs"></div></div>
-<div id="player" style="display:none"><div class="pbox"><button id="pclose" aria-label="close">✕</button><video id="pvideo" controls playsinline preload="metadata"></video><div class="auto" id="pname"></div></div></div>
+<div id="player" style="display:none"><div class="pbox"><button id="pclose" aria-label="close">✕</button><video id="pvideo" controls playsinline preload="metadata"></video><div class="pnav"><button id="pprev">◀</button><div class="auto" id="pname"></div><button id="pnext">▶</button></div></div></div>
 </div>
 </main>
 <script>
@@ -1272,7 +1274,7 @@ const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
-  recParts:"Teile",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recDl:"Herunterladen",recTl:"Zeitraffer",
+  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recDlAll:"Als ein Video herunterladen",recDlAllT:"Alle Teile zu einer Datei zusammengesetzt (ohne Qualitätsverlust)",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recDl:"Herunterladen",recTl:"Zeitraffer",
   recNoTl:"Keine Zeitraffer auf dem USB-Stick – der Drucker legt sie intern ab (beim Start aus Bambu Handy lässt sich der USB-Stick als Ziel wählen).",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
@@ -1290,7 +1292,7 @@ const I={
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
-  recParts:"parts",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recDl:"Download",recTl:"Timelapse",
+  recParts:"parts",recPlayAll:"Play whole print",recDlAll:"Download as one video",recDlAllT:"All parts joined into one file (no quality loss)",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recDl:"Download",recTl:"Timelapse",
   recNoTl:"No timelapses on the USB stick – the printer stores them internally (when starting from Bambu Handy, the USB stick can be chosen as target).",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
@@ -1404,9 +1406,13 @@ $("btnOn").onclick=()=>sw("on");$("btnOff").onclick=()=>sw("off");
 const mb=b=>b>=1e9?(b/1e9).toLocaleString(L.loc,{maximumFractionDigits:1})+" GB":Math.max(1,Math.round(b/1e6))+" MB",gb=mb;
 const dt=(t,o)=>new Date(t*1000).toLocaleString(L.loc,o);
 const isName=n=>/^[A-Za-z0-9._-]{1,160}$/.test(n||"");
+let recData=null,pl=[],pi=0;
+function playList(list,i){pl=list;pi=i;const f=pl[pi];$("pvideo").src=f.src;$("pname").textContent=(pl.length>1?`${L.recPart} ${pi+1}/${pl.length} · `:"")+f.name;
+ $("pprev").style.visibility=pl.length>1&&pi>0?"visible":"hidden";$("pnext").style.visibility=pl.length>1&&pi<pl.length-1?"visible":"hidden";
+ $("player").style.display="flex";$("pvideo").play().catch(()=>{})}
 async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">${esc(L.recLoading)}</div>`;$("btnRec").textContent=L.recReload;
  let d;try{d=await (await fetch("api/rec/list")).json()}catch(e){d={ok:false,error:String(e)}}
- if(!d.ok){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(L.recErr)}: ${esc(d.error)}</div>`;return}
+ recData=d;if(!d.ok){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(L.recErr)}: ${esc(d.error)}</div>`;return}
  const info=d.cleanup?(L.recKeep.replace("{n}",n0(d.keep))+(d.dry_run?" "+L.recKeepDry:"")):L.recNoClean;
  let h=`<div class="auto">${esc(info)}</div>`;
  if(!d.groups.length)h+=`<div class="auto">${esc(L.recNone)}</div>`;
@@ -1414,7 +1420,8 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
   const day=dt(g.start,{weekday:"short",day:"numeric",month:"numeric"}),t1=dt(g.start,{hour:"2-digit",minute:"2-digit"}),t2=dt(g.end,{hour:"2-digit",minute:"2-digit"});
   h+=`<div class="rg" data-i="${i}">${g.thumb&&isName(g.thumb)?`<img loading="lazy" alt="" src="api/rec/thumb/${esc(g.thumb)}">`:`<div class="noimg"></div>`}
    <div><b>${esc(day)} ${esc(t1)}–${esc(t2)}</b>${g.remove?`<span class="tag">${esc(d.dry_run?L.recDelDry:L.recDel)}</span>`:""}<br>
-   <small class="auto">${esc(fmtMin(mins))} · ${esc(gb(g.size))} · ${n0(g.files.length)} ${esc(L.recParts)}</small></div></div>
+   <small class="auto">${esc(fmtMin(mins))} · ${esc(gb(g.size))} · ${n0(g.files.length)} ${esc(L.recParts)}</small>
+   <div class="gact"><a href="#" data-all="${i}">▶ ${esc(L.recPlayAll)}</a>${d.join&&isName(g.id)?`<a href="api/rec/print/${esc(g.id)}" title="${esc(L.recDlAllT)}">⬇ ${esc(L.recDlAll)}</a>`:""}</div></div></div>
    <div class="parts" id="parts${i}">${g.files.filter(f=>isName(f.name)).map((f,k)=>`<div><span>${esc(L.recPart)} ${k+1} · ${esc(L.recUntil)} ${esc(dt(f.end,{hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(f.size))}</span>
     <span><a href="#" data-play="api/rec/rec/${esc(f.name)}" data-name="${esc(f.name)}">▶ ${esc(L.recPlay)}</a><a href="api/rec/rec/${esc(f.name)}?dl=1">⬇ ${esc(L.recDl)}</a></span></div>`).join("")}</div>`});
  h+=`<div class="auto" style="margin-top:14px">${esc(L.recTl)}</div>`;
@@ -1424,10 +1431,15 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  box.innerHTML=h}
 $("btnRec").onclick=loadRecs;
 $("recs").addEventListener("click",ev=>{const a=ev.target.closest("a[data-play]");
- if(a){ev.preventDefault();$("pvideo").src=a.dataset.play;$("pname").textContent=a.dataset.name;$("player").style.display="flex";$("pvideo").play().catch(()=>{});return}
+ const all=ev.target.closest("a[data-all]");
+ if(all){ev.preventDefault();const g=recData.groups[+all.dataset.all];playList(g.files.filter(f=>isName(f.name)).map(f=>({src:"api/rec/rec/"+f.name,name:f.name})),0);return}
+ if(ev.target.closest(".gact"))return;
+ if(a){ev.preventDefault();playList([{src:a.dataset.play,name:a.dataset.name}],0);return}
  const g=ev.target.closest(".rg");if(g)$("parts"+g.dataset.i).classList.toggle("open")});
 const closeP=()=>{const v=$("pvideo");v.pause();v.removeAttribute("src");v.load();$("player").style.display="none"};
-$("pclose").onclick=closeP;$("player").addEventListener("click",ev=>{if(ev.target.id==="player")closeP()});
+$("pclose").onclick=closeP;
+$("pvideo").addEventListener("ended",()=>{if(pi<pl.length-1)playList(pl,pi+1)});
+$("pprev").onclick=()=>{if(pi>0)playList(pl,pi-1)};$("pnext").onclick=()=>{if(pi<pl.length-1)playList(pl,pi+1)};$("player").addEventListener("click",ev=>{if(ev.target.id==="player")closeP()});
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&$("player").style.display!=="none")closeP()});
 $("trays").addEventListener("click",async ev=>{const b=ev.target.closest("button.rst");if(!b||!confirm(L.rstQ))return;b.disabled=true;
  try{const r=await fetch(`api/remain/reset/${n0(b.dataset.ams)}/${n0(b.dataset.slot)}?lang=${lang}`,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
@@ -1450,6 +1462,9 @@ setTheme(theme);setLang(lang);setInterval(load,5000);
 # Aufnahmen auf dem USB-Stick des Druckers (FTPS, Port 990)
 # --------------------------------------------------------------------------
 import ftplib      # noqa: E402
+import shutil      # noqa: E402
+import subprocess  # noqa: E402
+import tempfile    # noqa: E402
 import socket      # noqa: E402
 import calendar    # noqa: E402
 
@@ -1622,6 +1637,7 @@ class Recordings:
             return {"ok": False, "error": self.error or "?"}
         gone = {g["id"] for g in self.plan(data)} if self.cleanup else set()
         return {"ok": True, "keep": self.keep, "cleanup": self.cleanup, "dry_run": self.dry_run,
+                "join": bool(shutil.which("ffmpeg")),
                 "groups": [{"id": g["id"], "start": g["start"], "end": g["end"], "size": g["size"],
                             "thumb": g["thumb"], "remove": g["id"] in gone,
                             "files": [{"name": f["name"], "size": f["size"], "end": f["end"]} for f in g["files"]]}
@@ -1737,6 +1753,13 @@ class Recordings:
                     conn.close()
             finally:
                 ftp.close()        # Übertragung evtl. abgebrochen -> Verbindung einfach schließen
+
+    def group_files(self, gid):
+        data = self.overview()
+        for g in (data or {}).get("groups", []):
+            if g["id"] == gid:
+                return g
+        return None
 
     def read_small(self, path, limit=2_000_000):
         out = bytearray()
@@ -1928,10 +1951,58 @@ def start_web(ctrl, port):
             else:
                 self._json(404, {"error": "not found"})
 
+        def _rec_join(self, gid):
+            """Alle Teile eines Drucks als EIN Video (ffmpeg setzt nur zusammen, ohne neu zu kodieren;
+            nichts landet auf der Platte – die Ausgabe geht direkt an den Browser)."""
+            g = ctrl.rec.group_files(gid)
+            ffmpeg = shutil.which("ffmpeg")
+            if not g or not ffmpeg:
+                return self._json(404, {"error": "not found"})
+            stamp = time.strftime("%Y-%m-%d_%H-%M", time.gmtime(g["start"]))
+            with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as lst:
+                for f in g["files"]:
+                    if REC_RE.fullmatch(f["name"]):
+                        lst.write(f"file 'http://127.0.0.1:{port}/api/rec/rec/{f['name']}'\n")
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    [ffmpeg, "-nostdin", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                     "-protocol_whitelist", "file,http,tcp", "-i", lst.name,
+                     "-c", "copy", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Disposition", f'attachment; filename="x2d-print-{stamp}-UTC.mp4"')
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                while True:
+                    buf = proc.stdout.read(262144)
+                    if not buf:
+                        break
+                    self.wfile.write(buf)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as e:
+                log(f"[Aufnahmen] Zusammenfügen fehlgeschlagen: {type(e).__name__}")
+            finally:
+                if proc and proc.poll() is None:
+                    proc.kill()
+                if proc:
+                    proc.wait()
+                try:
+                    os.unlink(lst.name)
+                except OSError:
+                    pass
+                self.close_connection = True
+
         def _rec(self, path):
             rec = ctrl.rec
             if path == "/api/rec/list":
                 return self._json(200, rec.public())
+            mj = re.fullmatch(r"/api/rec/print/([A-Za-z0-9._-]{1,160})", path)
+            if mj:
+                return self._rec_join(mj.group(1))
             m = re.fullmatch(r"/api/rec/(rec|tl|thumb)/([A-Za-z0-9._-]{1,160})", path)
             hit = rec.resolve(m.group(1), m.group(2)) if m else None
             if not hit:
