@@ -1451,8 +1451,10 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  const info=d.cleanup?(L.recKeep.replace("{n}",n0(d.keep))+(d.dry_run?" "+L.recKeepDry:"")):L.recNoClean;
  let h="";
  h+=`<div class="sec">${esc(L.recTl)}</div>`;
- h+=d.timelapse.length?`<div class="parts open" style="margin-left:0">${d.timelapse.filter(t=>isName(t.name)).map(t=>`<div><span>${t.job?`<b>${esc(t.job)}</b> · `:""}${esc(dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(t.size))}</span>
-   <span><a href="#" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`
+ h+=d.timelapse.length?d.timelapse.filter(t=>isName(t.name)).map(t=>{const when=dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});
+   return `<div class="rg tl" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+when)}">${t.thumb&&isName(t.thumb)?`<img loading="lazy" alt="" src="api/rec/tlthumb/${esc(t.thumb)}">`:`<div class="noimg"></div>`}
+   <div>${t.job?`<b>${esc(t.job)}</b><br><small class="auto">${esc(when)}</small>`:`<b>${esc(when)}</b>`}<br><small class="auto">${esc(mb(t.size))}</small>
+   <div class="gact"><a href="#">▶ ${esc(L.recPlay)}</a></div></div></div>`}).join("")
    :`<div class="auto"><small>${esc(L.recNoTl)}</small></div>`;
  h+=`<div class="sec" style="margin-top:16px">${esc(L.recFull)}</div><div class="auto">${esc(info)}</div>`;
  if(!d.groups.length)h+=`<div class="auto">${esc(L.recNone)}</div>`;
@@ -1469,7 +1471,7 @@ $("btnRec").onclick=loadRecs;
 $("recs").addEventListener("click",ev=>{
  const all=ev.target.closest("a[data-all]");if(all){ev.preventDefault();playGroup(+all.dataset.all,0);return}
  const part=ev.target.closest("a[data-gi]");if(part){ev.preventDefault();playGroup(+part.dataset.gi,+part.dataset.k);return}
- const a=ev.target.closest("a[data-play]");if(a){ev.preventDefault();playParts([{src:a.dataset.play,dur:60,real:false}],a.dataset.name,0);return}
+ const a=ev.target.closest("[data-play]");if(a){ev.preventDefault();playParts([{src:a.dataset.play,dur:60,real:false}],a.dataset.name,0);return}
  if(ev.target.closest(".gact"))return;
  const g=ev.target.closest(".rg");if(g)$("parts"+g.dataset.i).classList.toggle("open")});
 const closeP=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});V().forEach(v=>{v.pause();v.removeAttribute("src");v.dataset.i="";v.load()});$("player").style.display="none"};
@@ -1734,6 +1736,10 @@ class Recordings:
                         rec = self._list(ftp, "/ipcam/")
                         thumbs = {n: t for n, _, t in self._list(ftp, "/ipcam/thumbnail/")}
                         tl = [x for x in self._list(ftp, "/timelapse/") if TL_RE.fullmatch(x[0])]
+                        try:
+                            tl_thumbs = {n for n, _, _ in self._list(ftp, "/timelapse/thumbnail/")}
+                        except ftplib.all_errors:
+                            tl_thumbs = set()
                     finally:
                         try:
                             ftp.quit()
@@ -1751,8 +1757,10 @@ class Recordings:
                 last = g["files"][-1]["name"][:-4] + ".jpg"
                 g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
             data = {"groups": groups,
-                    "timelapse": [{"name": n, "size": s, "end": t, "job": timelapse_job(t, prints)}
+                    "timelapse": [{"name": n, "size": s, "end": t, "job": timelapse_job(t, prints),
+                                   "thumb": n.rsplit(".", 1)[0] + ".jpg" if n.rsplit(".", 1)[0] + ".jpg" in tl_thumbs else None}
                                   for n, s, t in sorted(tl, key=lambda x: -x[2])],
+                    "tl_thumbs": tl_thumbs,
                     "thumbs": set(thumbs)}
             self._cache = (time.time(), data)
             return data
@@ -1861,6 +1869,8 @@ class Recordings:
                         return f"/ipcam/{name}", f["size"]
         elif kind == "thumb" and name in data["thumbs"]:
             return f"/ipcam/thumbnail/{name}", None
+        elif kind == "tlthumb" and name in data["tl_thumbs"]:
+            return f"/timelapse/thumbnail/{name}", None
         elif kind == "tl":
             for t in data["timelapse"]:
                 if t["name"] == name:
@@ -2082,14 +2092,14 @@ def start_web(ctrl, port):
             rec = ctrl.rec
             if path == "/api/rec/list":
                 return self._json(200, rec.public())
-            m = re.fullmatch(r"/api/rec/(rec|tl|thumb)/([A-Za-z0-9._-]{1,160})", path)
+            m = re.fullmatch(r"/api/rec/(rec|tl|thumb|tlthumb)/([A-Za-z0-9._-]{1,160})", path)
             hit = rec.resolve(m.group(1), m.group(2)) if m else None
             if not hit:
                 return self._json(404, {"error": "not found"})
             kind, name = m.group(1), m.group(2)
             fpath, size = hit
             try:
-                if kind == "thumb":
+                if kind in ("thumb", "tlthumb"):
                     data = thumb_cache.get(name) or rec.read_small(fpath)
                     if len(thumb_cache) > 400:
                         thumb_cache.clear()
