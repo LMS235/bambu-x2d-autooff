@@ -2091,6 +2091,7 @@ class Backup:
             self.last_error = "target"
             return
         self._warned = False
+        self._scan_printfiles()            # vorher: Namen gesicherter Druckdateien für die Zuordnung
         data = self.rec.overview(force=True)
         if data is None:
             return
@@ -2123,7 +2124,6 @@ class Backup:
                     n += self._copy(f"/cache/{name}", "Druckdateien",
                                     f"{self._stamp(mtime)}_{self._clean(name[:-len('.gcode.3mf')])}.gcode.3mf", key)
             self.last_ok, self.last_error = time.time(), None
-            self._scan_printfiles()
         except Exception as e:
             self.last_error = type(e).__name__
             log(f"[Backup] fehlgeschlagen: {type(e).__name__}: {e}".replace(self.rec.code, "***"))
