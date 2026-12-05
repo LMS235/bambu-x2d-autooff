@@ -95,7 +95,7 @@ journalctl -u x2d-autooff -f
 
 ### Erster Test (empfohlen)
 
-1. **Lesetest**: `cd /root && /opt/x2d-printer/venv/bin/python /opt/x2d-printer/x2d-test.py` zeigt, was der Drucker meldet, und schreibt `bambu_report.txt` (Seriennummer unkenntlich).
+1. **Lesetest**: `cd /root && /opt/x2d-printer/venv/bin/python /opt/x2d-printer/x2d-test.py` zeigt, was der Drucker meldet, und schreibt `bambu_report.txt` (Seriennummer unkenntlich). Die Zugangsdaten liest es aus der `config.ini` neben dem Script, ohne diese fragt es nach.
 2. **Testmodus**: `dry_run = true` lassen, einen Druck machen und im Log nach `TESTMODUS: Würde jetzt Steckdose AUSSCHALTEN` schauen.
 3. **Scharf schalten**: `dry_run = false`, dann `systemctl restart x2d-autooff`.
 

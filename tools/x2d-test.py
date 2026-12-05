@@ -16,8 +16,11 @@ Drucker meldet. Es sendet KEINE Steuerbefehle.
 Voraussetzung am Drucker: LAN Only + Developer Mode eingeschaltet.
 
 Installation:   pip install paho-mqtt
-Start:          python bambu_test.py
-                (IP, Seriennummer und Access Code werden abgefragt)
+Start:          python x2d-test.py [pfad/zur/config.ini]
+                IP, Seriennummer und Access Code kommen aus der config.ini
+                (Abschnitt [printer]) – gesucht wird der angegebene Pfad,
+                sonst config.ini im aktuellen Ordner bzw. neben dem Script.
+                Gibt es keine, werden die Werte abgefragt.
 
 Ausgaben:
   - Die erste Nachricht wird komplett in der Konsole angezeigt.
@@ -93,10 +96,39 @@ def show_summary():
     )
 
 
+def load_printer_config():
+    """Zugangsdaten aus der config.ini des Auto-Off-Dienstes lesen (falls vorhanden)."""
+    import configparser
+    from pathlib import Path
+    candidates = [Path(a) for a in sys.argv[1:2]] + [
+        Path.cwd() / "config.ini", Path(__file__).resolve().parent / "config.ini"]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        cfg = configparser.ConfigParser(inline_comment_prefixes=("#",))
+        try:
+            cfg.read(path, encoding="utf-8")
+            pr = cfg["printer"]
+            ip, serial, code = pr["ip"].strip(), pr["serial"].strip(), pr["access_code"].strip()
+        except (KeyError, configparser.Error, OSError) as e:
+            print(f"⚠️  {path}: Abschnitt [printer] unvollständig/unlesbar ({e.__class__.__name__}).")
+            continue
+        if ip and serial and code:
+            print(f"Zugangsdaten aus {path} gelesen.")
+            return ip, serial, code
+    if len(sys.argv) > 1:
+        print(f"⚠️  {sys.argv[1]} nicht gefunden.")
+    return None
+
+
 def main():
-    ip = input("Drucker-IP: ").strip()
-    serial = input("Seriennummer: ").strip()
-    code = input("Access Code: ").strip()
+    found = load_printer_config()
+    if found:
+        ip, serial, code = found
+    else:
+        ip = input("Drucker-IP: ").strip()
+        serial = input("Seriennummer: ").strip()
+        code = input("Access Code: ").strip()
 
     def on_connect(client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
