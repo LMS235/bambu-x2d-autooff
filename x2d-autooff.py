@@ -1452,7 +1452,8 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  let h="";
  if(d.backup){const b=d.backup;h+=`<div class="auto"><small>${esc(L.recBackup)}: ${esc(b.dir)} · ${n0(b.files)} ${esc(L.recBackupFiles)}${b.videos?` + ${n0(b.videos)} ${esc(L.recParts)}`:""}${b.last_ok?" · "+esc(L.recBackupLast)+" "+esc(dt(b.last_ok,{hour:"2-digit",minute:"2-digit"})):""}${b.error?` · <span style="color:var(--warn)">${esc(b.error==="target"?L.recBackupNoTarget+(b.next_try?" "+dt(b.next_try,{weekday:"short",hour:"2-digit",minute:"2-digit"}):""):L.recBackupErr)}</span>`:""}</small></div>`}
  h+=`<div class="sec">${esc(L.recTl)}</div>`;
- h+=d.timelapse.length?d.timelapse.filter(t=>isName(t.name)).map(t=>{const when=dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});
+ h+=d.timelapse.length?d.timelapse.filter(t=>isName(t.name)).map(t=>{const hm={hour:"2-digit",minute:"2-digit"},t0=t.start||t.end;
+   const when=dt(t0,{weekday:"short",day:"numeric",month:"numeric"})+" "+dt(t0,hm)+(t.start&&t.has_end?"–"+dt(t.end,hm):"");
    return `<div class="rg tl" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+when)}">${t.thumb&&isName(t.thumb)?`<img loading="lazy" alt="" src="api/rec/tlthumb/${esc(t.thumb)}">`:`<div class="noimg"></div>`}
    <div>${t.job?`<b>${esc(t.job)}</b><br><small class="auto">${esc(when)}</small>`:`<b>${esc(when)}</b>`}<br><small class="auto">${esc(mb(t.size))}</small>
    <div class="gact"><a href="#">▶ ${esc(L.recPlay)}</a></div></div></div>`}).join("")
@@ -1608,42 +1609,49 @@ def group_recordings(files, thumbs=None, prints=None, gap_s=15 * 60):
 TL_NAME_RE = re.compile(r"video_(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)")
 
 
-def timelapse_items(tl, tl_thumbs, prints, groups, cache):
-    """Zeitraffer mit echter Uhrzeit und Modellnamen.
-    Die Uhrzeit steht im Dateinamen (in der Zeitzone des Druckers). Den Versatz zur UTC lernen
-    wir aus den Dateien selbst: bei frisch geschriebenen passen Name und Dateizeit zusammen.
-    Kopierte Zeitraffer (Datei-Zeit = Kopierzeitpunkt) bekommen so trotzdem ihr echtes Datum."""
+def printer_offset(rec, thumbs):
+    """Zeitzone, in der der Drucker seine Dateinamen schreibt (Stunden zu UTC). Gelernt aus den
+    vollen Aufnahmen: Name = Startzeit, Vorschaubild entsteht im selben Moment."""
+    offs = {}
+    for n, _, _ in rec:
+        m = REC_RE.fullmatch(n)
+        th = thumbs.get(n[:-4] + ".jpg")
+        if m and th:
+            stamp = calendar.timegm(tuple(int(x) for x in m.groups()[:6]) + (0, 0, 0))
+            h = round((stamp - th) / 3600)
+            if -14 <= h <= 14 and abs(stamp - h * 3600 - th) < 300:
+                offs[h] = offs.get(h, 0) + 1
+    return max(offs, key=offs.get) if offs else None
+
+
+def timelapse_items(tl, tl_thumbs, prints, groups, cache, off_h):
+    """Zeitraffer mit Druckbeginn, -ende und Modellnamen.
+    Im Dateinamen steht der Druckbeginn (Zeitzone des Druckers, siehe printer_offset); die
+    Dateizeit ist das Ende – außer bei kopierten Dateien (dann Zeitpunkt des Kopierens)."""
     rows = []
     for n, s, t in tl:
         m = TL_NAME_RE.search(n)
         stamp = calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)) if m else None
-        rows.append({"name": n, "size": s, "mtime": t, "stamp": stamp})
-    offs = {}
-    for r in rows:
-        if r["stamp"] is not None:
-            h = round((r["stamp"] - r["mtime"]) / 3600)
-            if -14 <= h <= 14 and abs(r["stamp"] - h * 3600 - r["mtime"]) < 300:
-                offs.setdefault(h, []).append(r["mtime"])
-    off = max(offs, key=lambda h: (len(offs[h]), max(offs[h]))) if offs else None
-    for r in rows:
-        r["end"] = r["stamp"] - off * 3600 if (off is not None and r["stamp"] is not None) else r["mtime"]
-    # Druckdateien: Zeitpunkt des Sendens. Zu jedem Zeitraffer gehört die zuletzt davor gesendete
-    # Datei – aber nur, wenn dazwischen kein anderer Zeitraffer endete (sonst lieber kein Name).
-    sends = sorted((t, n[:-len(".gcode.3mf")]) for n, _, t in cache)
-    ends = sorted(r["end"] for r in rows)
+        start = stamp - off_h * 3600 if (stamp is not None and off_h is not None) else None
+        batch = sum(1 for x in tl if abs(x[2] - t) < 300) > 1          # gemeinsam kopiert
+        end = t if (start is None or (not batch and 0 <= t - start <= 7 * 86400)) else None
+        rows.append({"name": n, "size": s, "start": start, "end": end, "sort": start or t})
+    sends = [(t, n[:-len(".gcode.3mf")]) for n, _, t in cache]
     out = []
-    for r in sorted(rows, key=lambda x: -x["end"]):
-        job = timelapse_job(r["end"], prints) or next(
-            (g["job"] for g in groups if g["job"] and -5 * 60 <= r["end"] - g["end"] <= 20 * 60), None)
-        if not job:
-            before = [x for x in sends if x[0] <= r["end"] and r["end"] - x[0] <= 48 * 3600]
-            if before:
-                st, nm = before[-1]
-                if not any(st < e < r["end"] for e in ends):
-                    job = nm
+    for r in sorted(rows, key=lambda x: -x["sort"]):
+        job = None
+        if r["start"] is not None:
+            st = r["start"]
+            cand = [(abs(st - p["start"]), p["job"]) for p in prints if p.get("job") and -30 * 60 <= st - p["start"] <= 30 * 60]
+            cand = cand or [(abs(st - g["start"]), g["job"]) for g in groups if g.get("job") and abs(st - g["start"]) <= 30 * 60]
+            cand = cand or [(st - t, n) for t, n in sends if 0 <= st - t <= 45 * 60]
+            if cand:
+                job = min(cand)[1]
+        elif r["end"] is not None:
+            job = timelapse_job(r["end"], prints)
         jpg = r["name"].rsplit(".", 1)[0] + ".jpg"
-        out.append({"name": r["name"], "size": r["size"], "end": r["end"], "job": job,
-                    "thumb": jpg if jpg in tl_thumbs else None})
+        out.append({"name": r["name"], "size": r["size"], "start": r["start"], "end": r["end"] or r["sort"],
+                    "has_end": r["end"] is not None, "job": job, "thumb": jpg if jpg in tl_thumbs else None})
     return out
 
 
@@ -1811,7 +1819,7 @@ class Recordings:
                 last = g["files"][-1]["name"][:-4] + ".jpg"
                 g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
             data = {"groups": groups,
-                    "timelapse": timelapse_items(tl, tl_thumbs, prints, groups, cache),
+                    "timelapse": timelapse_items(tl, tl_thumbs, prints, groups, cache, printer_offset(rec, thumbs)),
                     "tl_thumbs": tl_thumbs,
                     "cache": cache,
                     "thumbs": set(thumbs)}
@@ -2078,7 +2086,7 @@ class Backup:
                     key = f"tl:{t['name']}:{t['size']}"
                     if key in self.done or now - t["end"] < 120:
                         continue
-                    base = f"{self._stamp(t['end'])}_{self._clean(t.get('job') or t['name'].rsplit('.', 1)[0])}"
+                    base = f"{self._stamp(t.get('start') or t['end'])}_{self._clean(t.get('job') or t['name'].rsplit('.', 1)[0])}"
                     n += self._copy(f"/timelapse/{t['name']}", "Zeitraffer", base + "." + t["name"].rsplit(".", 1)[1], key)
                     jpg = t["name"].rsplit(".", 1)[0] + ".jpg"
                     if jpg in data["tl_thumbs"]:
