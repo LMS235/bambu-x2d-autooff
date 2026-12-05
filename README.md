@@ -38,7 +38,7 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
   - **unknown or missing values block switching** – when in doubt, the printer stays on
 - **Survives restarts** of the server: the watched print is remembered and only resumed if the printer still reports the same job
 - **Never switches off** after merely powering the printer on – only after a print it has seen
-- **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots and remaining filament, external spool, fans, light, storage, Wi-Fi, AI features, printer errors (with a link to Bambu Lab's explanation), plug on/off – the *off* button uses the same safety checks, and *Keep on after this print* skips the automatic switch-off once (e.g. when the next print follows right away)
+- **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots and remaining filament (last known value kept per Bambu spool, since the AMS reports 100 % for unused spools after power-on), external spool, fans, light, storage, Wi-Fi, AI features, printer errors (with a link to Bambu Lab's explanation), plug on/off – the *off* button uses the same safety checks, and *Keep on after this print* skips the automatic switch-off once (e.g. when the next print follows right away)
 - **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
 - **Printer errors in plain language** (German/English) in the web interface and in Pushover messages, e.g. *“Purged filament has piled up in the waste chute …”* – see [Error texts](#error-texts)
 - **Works with any Tasmota plug** (tested with Delock 11826)

@@ -611,6 +611,7 @@ class Printer:
                         "name": t.get("tray_sub_brands") or "",
                         "color": (t.get("tray_color") or "")[:6],
                         "remain": t.get("remain"),
+                        "uuid": t.get("tray_uuid") or "",
                         "idx": t.get("tray_info_idx") or "",
                     })
             ext = []
@@ -786,6 +787,79 @@ class StateStore:
             os.replace(tmp, self.path)          # atomar: nie eine halbe Datei
         except Exception as e:
             log(f"[Status] Konnte Zustand nicht speichern: {e}")
+
+
+class RemainCache:
+    """Merkt sich den letzten Restwert jeder Bambu-Spule (erkannt am RFID-Chip, tray_uuid).
+
+    Das AMS schätzt den Rest nur, während eine Spule läuft. Nach dem Einschalten meldet
+    es für noch nicht benutzte Spulen wieder 100 %. Eine Spule wird aber nie voller –
+    deshalb zeigen wir den kleineren Wert aus "gemeldet" und "zuletzt gesehen" an.
+    Reine Anzeige, hat mit der Abschaltlogik nichts zu tun."""
+    MAX = 200                                  # so viele Spulen merken (älteste fliegen raus)
+
+    def __init__(self, directory):
+        self.path = Path(directory) / "remain.json" if directory else None
+        self.data = {}
+        if self.path and self.path.exists():
+            try:
+                self.data = {k: v for k, v in json.loads(self.path.read_text(encoding="utf-8")).items()
+                             if isinstance(v, dict) and isinstance(v.get("remain"), int)}
+            except Exception as e:
+                log(f"[Restwerte] Datei unlesbar ({e}) – fange neu an.")
+
+    @staticmethod
+    def _key(t):
+        u = str(t.get("uuid") or "").upper()
+        return u if re.fullmatch(r"[0-9A-F]{16,64}", u) and u.strip("0") else None
+
+    @staticmethod
+    def _valid(r):
+        return isinstance(r, int) and 0 <= r <= 100
+
+    def update(self, trays):
+        changed = False
+        now = int(time.time())
+        for t in trays:
+            k, r = self._key(t), t.get("remain")
+            if not k or not self._valid(r):
+                continue
+            old = self.data.get(k)
+            if old is None or r < old["remain"]:
+                self.data[k] = {"remain": r, "ts": now}
+                changed = True
+            elif now - old.get("ts", 0) > 86400:        # Zeitstempel ab und zu auffrischen
+                old["ts"] = now
+                changed = True
+        if changed:
+            if len(self.data) > self.MAX:
+                for k in sorted(self.data, key=lambda k: self.data[k].get("ts", 0))[:len(self.data) - self.MAX]:
+                    del self.data[k]
+            self._save()
+
+    def apply(self, trays):
+        """Anzeige-Kopie: gemeldeten Wert durch den gemerkten ersetzen, wenn der kleiner ist."""
+        out = []
+        for t in trays:
+            t = dict(t)
+            k, r = self._key(t), t.get("remain")
+            old = self.data.get(k) if k else None
+            if old and self._valid(r) and old["remain"] < r:
+                t["remain"] = old["remain"]
+                t["remain_cached"] = True
+            t.pop("uuid", None)                 # Spulen-ID nicht nach außen geben
+            out.append(t)
+        return out
+
+    def _save(self):
+        if not self.path:
+            return
+        try:
+            tmp = self.path.with_suffix(".rtmp")
+            tmp.write_text(json.dumps(self.data), encoding="utf-8")
+            os.replace(tmp, self.path)
+        except Exception as e:
+            log(f"[Restwerte] Konnte nicht speichern: {e}")
 
 
 class NoStore:
@@ -1159,7 +1233,7 @@ const col=c=>/^[0-9A-Fa-f]{6}$/.test(c||"")?c:"888888";
 const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
-  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
+  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",last:"zuletzt",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
   isoff:"Aus",isoffT:"Drucker ist ausgeschaltet. Zum Starten oben auf „Einschalten“ klicken.",nores:"Nicht erreichbar",noresT:"Weder Drucker noch Steckdose antworten.",
@@ -1174,7 +1248,7 @@ const I={
   rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler",
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
-  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",connected:"Printer connected",unreach:"Printer not reachable",
+  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",last:"last",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
   isoff:"Off",isoffT:"The printer is switched off. Click “Switch on” above to start it.",nores:"Not reachable",noresT:"Neither printer nor plug respond.",
@@ -1266,7 +1340,7 @@ function render(d){
  $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><span style="text-align:right">${esc(b)}</span></div>`).join("")
   +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div class="pills">${pills}</div></div>`:"");
  $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
- const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small>${r} %</small>`:""}</div>`};
+ const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r} %</small>`:""}</div>`};
  // Markierung je Düse: L/R = in dieser Düse geladen, grüner Rahmen = druckt gerade (nur während eines Drucks)
  const marks=(src,ams,slot)=>{const ls=(s.loaded||[]).filter(l=>l.src===src&&l.slot===slot&&(src==="ext"||l.ams===ams));
   return {badge:ls.map(l=>side(l.ext_id)).filter(Boolean).sort().join(" "),on:active&&ls.some(l=>l.ext_id===s.active_extruder)}};
@@ -1298,8 +1372,9 @@ setTheme(theme);setLang(lang);setInterval(load,5000);
 class Controller:
     """Verbindet Webinterface, Automatik, Drucker und Steckdose (thread-sicher)."""
 
-    def __init__(self, printer, plug, auto, notify):
+    def __init__(self, printer, plug, auto, notify, remain=None):
         self.printer = printer
+        self.remain = remain or RemainCache(None)
         self.plug = plug
         self.auto = auto
         self.notify = notify
@@ -1332,6 +1407,7 @@ class Controller:
                 off_reasons.append(("printer_active", {"st": snap["state"]}))
             off_reasons += busy_reasons(snap, self.auto.upgrade_ok, self.auto.cooldown_temp)
         if snap is not None:
+            snap["trays"] = self.remain.apply(snap.get("trays") or [])
             stg = snap.get("stg_cur")
             snap["stage_text"] = stage_name(stg, lang) if stg not in IDLE_STAGES | {None} else None
         return {
@@ -1544,7 +1620,8 @@ def main():
     printer.on_cert_mismatch = lambda: notify.send(
         tr("po_cert_t", lang), tr("po_cert", lang, ip=printer.ip), "prio_cert")
 
-    ctrl = Controller(printer, plug, auto, notify)
+    remain = RemainCache(os.environ.get("STATE_DIRECTORY"))
+    ctrl = Controller(printer, plug, auto, notify, remain)
     if cfg.has_section("web") and cfg["web"].getboolean("enabled", False):
         start_web(ctrl, cfg["web"].getint("port", 8088))
 
@@ -1562,6 +1639,7 @@ def main():
             s = printer.snapshot()
             with ctrl.lock:
                 auto.check(s, now, printer.last_msg, printer.push_all)
+            remain.update(s.get("trays") or [])
 
             if now - last_log >= interval:
                 last_log = now
