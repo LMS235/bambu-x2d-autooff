@@ -174,7 +174,7 @@ With `[backup] enabled = true` the service additionally copies from the USB stic
 - `printfiles = true` – print files → `Druckdateien/2026-12-05_12-34_<model>.gcode.3mf` (can be sent to the printer again without slicing)
 - `videos = false` – full recordings → `Videos/<date>_<model>/…` (about 1.5 GB per hour of printing; cleanup on the stick then waits until a print is backed up)
 
-Every file is copied once, nothing is ever deleted at the target. The backup only writes if `dir` is on a mounted file system other than `/` – if the NAS is missing, it waits instead of filling the local disk. Because of `ProtectSystem=strict`, the target must be allowed in the unit: `ReadWritePaths=-/path/to/target`, then `systemctl daemon-reload`. The web interface shows the backup status under *Recordings*.
+Every file is copied once, nothing is ever deleted at the target. The backup only writes if `dir` is on a mounted file system other than `/` – if the NAS is missing (e.g. switched off at night), it waits instead of filling the local disk and only tries again after `retry_hours` (default 3); the check has a time limit, so a sleeping NAS never blocks the service, and everything missed is copied once it is back. Because of `ProtectSystem=strict`, the target must be allowed in the unit: `ReadWritePaths=-/path/to/target`, then `systemctl daemon-reload`. The web interface shows the backup status under *Recordings*.
 
 ## Error texts
 

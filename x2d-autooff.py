@@ -1281,7 +1281,7 @@ const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
-  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar – wartet",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
+  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar (NAS aus?) – nächster Versuch",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
   recNoTl:"Keine Zeitraffer auf dem USB-Stick. Beim Senden in Bambu Studio (Symbol neben „Zeitraffer“) oder in Bambu Handy „Extern“ als Ziel wählen – ist der Stick voll, landen sie sonst intern.",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
@@ -1299,7 +1299,7 @@ const I={
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
-  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable – waiting",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
+  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable (NAS off?) – next try",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
   recNoTl:"No timelapses on the USB stick. When sending from Bambu Studio (icon next to “Timelapse”) or Bambu Handy, choose “External” as target – if the stick is full they go to internal storage.",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
@@ -1450,7 +1450,7 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  recData=d;if(!d.ok){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(L.recErr)}: ${esc(d.error)}</div>`;return}
  const info=d.cleanup?(L.recKeep.replace("{n}",n0(d.keep))+(d.dry_run?" "+L.recKeepDry:"")):L.recNoClean;
  let h="";
- if(d.backup){const b=d.backup;h+=`<div class="auto"><small>${esc(L.recBackup)}: ${esc(b.dir)} · ${n0(b.files)} ${esc(L.recBackupFiles)}${b.videos?` + ${n0(b.videos)} ${esc(L.recParts)}`:""}${b.last_ok?" · "+esc(L.recBackupLast)+" "+esc(dt(b.last_ok,{hour:"2-digit",minute:"2-digit"})):""}${b.error?` · <span style="color:var(--warn)">${esc(b.error==="target"?L.recBackupNoTarget:L.recBackupErr)}</span>`:""}</small></div>`}
+ if(d.backup){const b=d.backup;h+=`<div class="auto"><small>${esc(L.recBackup)}: ${esc(b.dir)} · ${n0(b.files)} ${esc(L.recBackupFiles)}${b.videos?` + ${n0(b.videos)} ${esc(L.recParts)}`:""}${b.last_ok?" · "+esc(L.recBackupLast)+" "+esc(dt(b.last_ok,{hour:"2-digit",minute:"2-digit"})):""}${b.error?` · <span style="color:var(--warn)">${esc(b.error==="target"?L.recBackupNoTarget+(b.next_try?" "+dt(b.next_try,{weekday:"short",hour:"2-digit",minute:"2-digit"}):""):L.recBackupErr)}</span>`:""}</small></div>`}
  h+=`<div class="sec">${esc(L.recTl)}</div>`;
  h+=d.timelapse.length?d.timelapse.filter(t=>isName(t.name)).map(t=>{const when=dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});
    return `<div class="rg tl" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+when)}">${t.thumb&&isName(t.thumb)?`<img loading="lazy" alt="" src="api/rec/tlthumb/${esc(t.thumb)}">`:`<div class="noimg"></div>`}
@@ -1965,6 +1965,24 @@ class Backup:
         self.last_ok = None
         self.last_error = None
         self._warned = False
+        self.next_try = 0.0
+        self.offline_since = None
+        self._probe = None
+
+    def probe(self, timeout=60):
+        """Ziel prüfen – mit Zeitlimit, denn ein ausgeschaltetes NAS kann den Zugriff
+        (Automount, NFS) lange blockieren. Ein noch hängender Test wird nicht wiederholt."""
+        if self._probe is not None and self._probe.is_alive():
+            self.last_error = "target"
+            return False
+        res = {}
+        self._probe = threading.Thread(target=lambda: res.setdefault("ok", self._target_ok()), daemon=True)
+        self._probe.start()
+        self._probe.join(timeout)
+        ok = bool(res.get("ok"))
+        if not ok:
+            self.last_error = "target"
+        return ok
 
     def _stamp(self, t):
         from datetime import datetime
@@ -2052,7 +2070,7 @@ class Backup:
                 self._save()
 
     def status(self):
-        return {"dir": str(self.dir), "files": sum(1 for k in self.done if not k.startswith(("th:", "rec:"))),
+        return {"dir": str(self.dir), "next_try": self.next_try if self.offline_since else None, "files": sum(1 for k in self.done if not k.startswith(("th:", "rec:"))),
                 "videos": sum(1 for k in self.done if k.startswith("rec:")),
                 "last_ok": self.last_ok, "error": self.last_error}
 
@@ -2433,15 +2451,29 @@ def main():
                                     ("Videos", rec.backup.videos)) if on]
             log(f"[Backup] aktiv – Ziel {bc['dir'].strip()} ({', '.join(what) or 'nichts ausgewählt'}).")
 
+            retry_s = max(0.25, bc.getfloat("retry_hours", 3)) * 3600
+
             def backup_loop():          # eigener Faden: ein hängendes NAS bremst sonst nichts aus
+                bk = rec.backup
                 time.sleep(90)
                 while True:
-                    try:
-                        if printer.connected and time.time() - printer.last_msg < 600:
-                            rec.backup.run()
-                    except Exception as e:
-                        log(f"[Backup] Fehler: {type(e).__name__}: {e}")
-                    time.sleep(600)
+                    now = time.time()
+                    if now >= bk.next_try and printer.connected and now - printer.last_msg < 600:
+                        if bk.probe():
+                            if bk.offline_since:
+                                log("[Backup] Ziel wieder erreichbar – hole Versäumtes nach.")
+                                bk.offline_since = None
+                            try:
+                                bk.run()
+                            except Exception as e:
+                                log(f"[Backup] Fehler: {type(e).__name__}: {e}")
+                            bk.next_try = time.time() + 600
+                        else:
+                            bk.offline_since = bk.offline_since or now
+                            bk.next_try = now + retry_s
+                            log(f"[Backup] Ziel nicht erreichbar (NAS aus?) – nächster Versuch "
+                                f"{time.strftime('%d.%m. %H:%M', time.gmtime(bk.next_try))} UTC.")
+                    time.sleep(60)
             threading.Thread(target=backup_loop, daemon=True).start()
     ctrl = Controller(printer, plug, auto, notify, remain, rec)
     if cfg.has_section("web") and cfg["web"].getboolean("enabled", False):

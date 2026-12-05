@@ -152,7 +152,7 @@ Mit `[backup] enabled = true` kopiert der Dienst zusätzlich vom USB-Stick nach 
 - `printfiles = true` – Druckdateien → `Druckdateien/2026-12-05_12-34_<Modell>.gcode.3mf` (lassen sich ohne neues Slicen wieder an den Drucker schicken)
 - `videos = false` – volle Aufnahmen → `Videos/<Datum>_<Modell>/…` (rund 1,5 GB pro Stunde Druck; das Aufräumen auf dem Stick wartet dann, bis ein Druck gesichert ist)
 
-Jede Datei wird einmal kopiert, auf dem Ziel wird nie gelöscht. Geschrieben wird nur, wenn `dir` auf einem eingehängten Dateisystem liegt (nicht auf `/`) – fehlt das NAS, wartet das Backup, statt die eigene Platte vollzuschreiben. Wegen `ProtectSystem=strict` muss das Ziel in der Unit freigegeben werden: `ReadWritePaths=-/pfad/zum/ziel`, danach `systemctl daemon-reload`. Das Webinterface zeigt den Backup-Stand unter „Aufnahmen“.
+Jede Datei wird einmal kopiert, auf dem Ziel wird nie gelöscht. Geschrieben wird nur, wenn `dir` auf einem eingehängten Dateisystem liegt (nicht auf `/`) – fehlt das NAS (z. B. nachts ausgeschaltet), wartet das Backup, statt die eigene Platte vollzuschreiben, und prüft erst nach `retry_hours` (Standard 3) wieder; die Prüfung hat ein Zeitlimit, ein schlafendes NAS blockiert also nichts, und Versäumtes wird nachgeholt, sobald es wieder da ist. Wegen `ProtectSystem=strict` muss das Ziel in der Unit freigegeben werden: `ReadWritePaths=-/pfad/zum/ziel`, danach `systemctl daemon-reload`. Das Webinterface zeigt den Backup-Stand unter „Aufnahmen“.
 
 ## Fehlertexte
 

@@ -69,6 +69,7 @@ printfiles = true    # Druckdateien (.gcode.3mf) / print files
 videos     = false   # volle Aufnahmen – rund 1,5 GB pro Stunde Druck! Löschen auf dem Stick wartet, bis gesichert
                      # full recordings – about 1.5 GB per hour of printing! Cleanup waits until backed up
 timezone   = Europe/Berlin   # für die Dateinamen / for the file names
+retry_hours = 3     # Ziel nicht erreichbar (NAS aus) -> erst nach so vielen Stunden wieder prüfen / retry after N hours
 
 [web]
 enabled = false
