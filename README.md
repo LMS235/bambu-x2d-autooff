@@ -162,7 +162,7 @@ With `[recordings] enabled = true` the service reads the stick over **FTPS** (po
 - **Cleanup**: only the full recordings of the last `keep_recordings` prints stay, older parts (and their preview images) are deleted. A print is recognised by the gap between recordings and by its shorter last part. Cleanup only runs while the printer is idle and the last recording ended a few minutes ago, never during a print – and the automatic switch-off waits while files are being deleted. Timelapses are never deleted.
 - `cleanup_dry_run = true` (default) only logs what would be deleted – check it with `journalctl -u x2d-autooff | grep Aufnahmen`, then set it to `false`.
 
-Note: on the X2D, timelapses are stored in the printer's internal storage, which is not reachable over FTPS. Starting a print from Bambu Handy lets you choose the USB stick as timelapse target. Whether the browser can play the recordings depends on their video codec.
+Note: on the X2D, timelapses are stored in the printer's internal storage, which is not reachable over FTPS. When sending a print from Bambu Studio (icon next to *Timelapse*) or Bambu Handy, *External* can be chosen as timelapse target; if the stick is full, the printer silently falls back to internal storage. Whether the browser can play the recordings depends on their video codec.
 
 ## Error texts
 

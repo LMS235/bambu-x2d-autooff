@@ -140,7 +140,7 @@ Mit `[recordings] enabled = true` liest der Dienst den Stick per **FTPS** (Port 
 - **Aufräumen**: Nur die vollen Aufnahmen der letzten `keep_recordings` Drucke bleiben, ältere Teile (samt Vorschaubild) werden gelöscht. Einen Druck erkennt das Script an der Lücke zwischen den Aufnahmen und am kürzeren letzten Teil. Aufgeräumt wird nur, wenn der Drucker ruhig ist und die letzte Aufnahme ein paar Minuten vorbei ist, nie während eines Drucks – und das automatische Abschalten wartet, solange gelöscht wird. Zeitraffer werden nie gelöscht.
 - `cleanup_dry_run = true` (Standard) schreibt nur ins Log, was gelöscht würde – prüfen mit `journalctl -u x2d-autooff | grep Aufnahmen`, danach auf `false` stellen.
 
-Hinweis: Der X2D legt Zeitraffer im internen Speicher ab, an den man per FTPS nicht herankommt. Startet man einen Druck aus Bambu Handy, lässt sich dort der USB-Stick als Ziel wählen. Ob der Browser die Aufnahmen abspielen kann, hängt von ihrem Videoformat ab.
+Hinweis: Der X2D legt Zeitraffer im internen Speicher ab, an den man per FTPS nicht herankommt. Beim Senden aus Bambu Studio (Symbol neben „Zeitraffer“) oder Bambu Handy lässt sich „Extern“ als Ziel wählen; ist der Stick voll, weicht der Drucker ohne Meldung auf den internen Speicher aus. Ob der Browser die Aufnahmen abspielen kann, hängt von ihrem Videoformat ab.
 
 ## Fehlertexte
 
