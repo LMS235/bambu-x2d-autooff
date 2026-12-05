@@ -21,9 +21,11 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
 </p>
 <p>
   <img src="docs/screenshots/finished-en.png" alt="Print finished – automatic switch-off counting down" width="62%">
+  &nbsp;
+  <img src="docs/screenshots/recordings-en.png" alt="Recordings: timelapses and full recordings per print" width="34%">
 </p>
 
-*Demo data. Left: printing, the switch-off button is locked with the reasons shown. Right: phone, German, dark mode. Bottom: print finished, automation counting down to switch-off.*
+*Demo data. Left: printing, the switch-off button is locked with the reasons shown. Right: phone, German, dark mode. Bottom: print finished, automation counting down to switch-off; recordings from the printer's USB stick.*
 
 ## Features
 

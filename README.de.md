@@ -21,9 +21,11 @@ Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
 </p>
 <p>
   <img src="docs/screenshots/finished-en.png" alt="Druck fertig – Automatik zählt bis zum Abschalten herunter" width="62%">
+  &nbsp;
+  <img src="docs/screenshots/recordings-en.png" alt="Aufnahmen: Zeitraffer und volle Aufnahmen pro Druck" width="34%">
 </p>
 
-*Demo-Daten. Links: Druck läuft, der Aus-Knopf ist gesperrt und nennt die Gründe. Rechts: Handy, Deutsch, dunkles Design. Unten: Druck fertig, die Automatik zählt bis zum Abschalten herunter.*
+*Demo-Daten. Links: Druck läuft, der Aus-Knopf ist gesperrt und nennt die Gründe. Rechts: Handy, Deutsch, dunkles Design. Unten: Druck fertig, die Automatik zählt bis zum Abschalten herunter; Aufnahmen vom USB-Stick des Druckers.*
 
 ## Funktionen
 
