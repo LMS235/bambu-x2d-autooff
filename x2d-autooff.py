@@ -1674,8 +1674,10 @@ class Recordings:
 
     # ---- Aufräumen --------------------------------------------------------
     def maybe_cleanup(self, printer_state):
-        """Vom Hauptprogramm aufgerufen, wenn der Drucker ruhig ist."""
-        if not self.cleanup or printer_state not in ("IDLE", "FINISH", "FAILED"):
+        """Vom Hauptprogramm alle 2 Minuten aufgerufen – auch während eines Drucks.
+        Gelöscht werden nur Drucke, die nicht die neuesten sind und deren letzte Aufnahme
+        mindestens 15 Minuten zurückliegt; die laufende Aufnahme bleibt immer unberührt."""
+        if not self.cleanup:
             return
         data = self.overview(force=True)
         if data is None:
@@ -1684,10 +1686,10 @@ class Recordings:
         if not victims:
             self._last_plan = None
             return
-        newest_end = max(g["end"] for g in data["groups"])
+        victims = [g for g in victims if time.time() - g["end"] > 15 * 60]
+        if not victims:
+            return                                    # zu frisch – lieber später
         names = [f["name"] for g in victims for f in g["files"]]
-        if any(g["end"] > newest_end - 60 for g in victims) or time.time() - newest_end < 3 * 60:
-            return                                    # es wird (vielleicht) noch geschrieben
         size = sum(g["size"] for g in victims)
         summary = (f"{len(names)} Aufnahme-Stücke aus {len(victims)} Druck(en), "
                    f"{size / 1e9:.1f} GB (behalte die letzten {self.keep} Drucke)")
