@@ -1432,7 +1432,7 @@ function playParts(parts,title,start){V().forEach(v=>{v.pause();v.removeAttribut
  P.parts=parts;P.title=title;P.cur=0;pCalc();$("player").style.display="flex";pLoad(start||0,0,true)}
 function playGroup(gi,k){const g=recData.groups[gi];let prev=g.start;
  const parts=g.files.filter(f=>isName(f.name)).map(f=>{const d=Math.max(30,f.end-prev);prev=f.end;return {src:"api/rec/rec/"+f.name,dur:d,real:false}});
- playParts(parts,dt(g.start,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}),k)}
+ playParts(parts,(g.job?g.job+" · ":"")+dt(g.start,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}),k)}
 V().forEach((v,n)=>{
  v.addEventListener("loadedmetadata",()=>{const i=+v.dataset.i,p=P.parts[i];if(p&&!p.real&&isFinite(v.duration)){p.dur=v.duration;p.real=true;pCalc();pShow()}});
  v.addEventListener("timeupdate",()=>{if(n===P.cur)pShow()});
@@ -1459,7 +1459,7 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  d.groups.forEach((g,i)=>{const mins=Math.max(1,Math.round((g.end-g.start)/60));
   const day=dt(g.start,{weekday:"short",day:"numeric",month:"numeric"}),t1=dt(g.start,{hour:"2-digit",minute:"2-digit"}),t2=dt(g.end,{hour:"2-digit",minute:"2-digit"});
   h+=`<div class="rg" data-i="${i}">${g.thumb&&isName(g.thumb)?`<img loading="lazy" alt="" src="api/rec/thumb/${esc(g.thumb)}">`:`<div class="noimg"></div>`}
-   <div><b>${esc(day)} ${esc(t1)}–${esc(t2)}</b>${g.remove?`<span class="tag">${esc(d.dry_run?L.recDelDry:L.recDel)}</span>`:""}<br>
+   <div>${g.job?`<b>${esc(g.job)}</b><br><small class="auto">${esc(day)} ${esc(t1)}–${esc(t2)}</small>`:`<b>${esc(day)} ${esc(t1)}–${esc(t2)}</b>`}${g.remove?`<span class="tag">${esc(d.dry_run?L.recDelDry:L.recDel)}</span>`:""}<br>
    <small class="auto">${esc(fmtMin(mins))} · ${esc(gb(g.size))} · ${n0(g.files.length)} ${esc(L.recParts)}</small>
    <div class="gact"><a href="#" data-all="${i}">▶ ${esc(L.recPlayAll)}</a></div></div></div>
    <div class="parts" id="parts${i}">${g.files.filter(f=>isName(f.name)).map((f,k)=>`<div><span>${esc(L.recPart)} ${k+1} · ${esc(L.recUntil)} ${esc(dt(f.end,{hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(f.size))}</span>
@@ -1548,23 +1548,45 @@ def parse_list_line(line, now=None):
     return parts[8], size, ts
 
 
-def group_recordings(files, gap_s=15 * 60):
+def group_recordings(files, thumbs=None, prints=None, gap_s=15 * 60):
     """Aufnahme-Stücke zu Drucken zusammenfassen.
-    Der Drucker nimmt pro Druck durchgehend auf und teilt in Stücke gleicher Größe;
-    ein neuer Druck beginnt nach einer Lücke oder nach einem (kürzeren) Schlussstück."""
+    1. Wenn bekannt: über die Druckzeiten, die das Script selbst gesehen hat (prints) –
+       dann steht auch der Modellname dabei.
+    2. Sonst (z. B. ältere Aufnahmen): Der Drucker nimmt pro Druck durchgehend auf und teilt
+       in Stücke gleicher Größe; ein neuer Druck beginnt nach einer Lücke oder nach einem
+       (kürzeren) Schlussstück."""
+    thumbs, prints = thumbs or {}, prints or []
     items = []
     for name, size, mtime in files:
         m = REC_RE.fullmatch(name)
         if m:
             y, mo, d, h, mi, s = (int(x) for x in m.groups()[:6])
             items.append({"name": name, "size": size, "end": mtime,
-                          "stamp": calendar.timegm((y, mo, d, h, mi, s))})
+                          "stamp": calendar.timegm((y, mo, d, h, mi, s)),
+                          "start": thumbs.get(name[:-4] + ".jpg")})
     items.sort(key=lambda x: (x["stamp"], x["name"]))
+    now = time.time()
+    for k, it in enumerate(items):
+        if it["start"] is None:          # kein Vorschaubild: Ende des vorigen Stücks bzw. geschätzt
+            prev_end = items[k - 1]["end"] if k else None
+            it["start"] = prev_end if prev_end and it["end"] - prev_end < 1200 else it["end"] - 600
+        it["pid"] = None
+        for tol in (0, 180):                  # erst exakt, dann mit 3 min Spielraum (Uhren, Verzögerung)
+            for n, pr in enumerate(prints):
+                if pr["start"] - tol <= it["start"] <= (pr.get("end") or now) + tol:
+                    it["pid"] = n
+                    break
+            if it["pid"] is not None:
+                break
     full = max((x["size"] for x in items), default=0)
     groups, cur, prev = [], None, None
     for it in items:
-        new = (cur is None or it["stamp"] - prev["stamp"] > gap_s
-               or prev["size"] < 0.9 * full)
+        if cur is None:
+            new = True
+        elif it["pid"] is not None and prev["pid"] is not None:
+            new = it["pid"] != prev["pid"]       # Druckzeiten bekannt -> die entscheiden
+        else:
+            new = it["stamp"] - prev["stamp"] > gap_s or prev["size"] < 0.9 * full
         if new:
             cur = {"files": []}
             groups.append(cur)
@@ -1573,8 +1595,75 @@ def group_recordings(files, gap_s=15 * 60):
     for g in groups:
         g["size"] = sum(f["size"] for f in g["files"])
         g["end"] = max(f["end"] for f in g["files"])
+        g["start"] = g["files"][0]["start"]
         g["id"] = g["files"][0]["name"]
+        pids = {f["pid"] for f in g["files"]}
+        g["job"] = prints[pids.pop()]["job"] if len(pids) == 1 and None not in pids else None
     return groups
+
+
+class PrintHistory:
+    """Merkt sich, wann welcher Druck lief (aus den MQTT-Daten) – damit lassen sich die
+    Kamera-Aufnahmen sicher den Drucken zuordnen und mit dem Modellnamen anzeigen."""
+    MAX = 100
+
+    def __init__(self, directory):
+        self.path = Path(directory) / "prints.json" if directory else None
+        self.items = []
+        self._saved = 0.0
+        if self.path and self.path.exists():
+            try:
+                self.items = [x for x in json.loads(self.path.read_text(encoding="utf-8"))
+                              if isinstance(x, dict) and isinstance(x.get("start"), (int, float))]
+            except Exception as e:
+                log(f"[Druckverlauf] Datei unlesbar ({e}) – fange neu an.")
+
+    def update(self, s, now=None):
+        now = now or time.time()
+        last = self.items[-1] if self.items else None
+        open_ = last is not None and last.get("end") is None
+        if s["state"] in AutoOff.ACTIVE:
+            tid = str(s.get("task_id") or "")
+            if open_ and (last.get("task_id") == tid or not tid or not last.get("task_id")):
+                last["seen"] = now
+                if tid and not last.get("task_id"):
+                    last["task_id"] = tid
+                if s.get("job") and s["job"] != "-":
+                    last["job"] = s["job"]
+                if now - self._saved > 300:
+                    self._save(now)
+                return
+            if open_:
+                last["end"] = last.get("seen", now)
+            self.items.append({"task_id": tid, "job": s.get("job") or "", "start": now, "seen": now, "end": None})
+            self.items = self.items[-self.MAX:]
+            self._save(now)
+        elif open_ and s["state"] != "UNKNOWN":
+            last["end"] = now
+            self._save(now)
+
+    def prints(self):
+        """Für die Zuordnung: offener Druck, dessen letztes Lebenszeichen alt ist (Absturz,
+        Strom weg), endet beim letzten Lebenszeichen."""
+        now = time.time()
+        out = []
+        for x in self.items:
+            end = x.get("end")
+            if end is None and now - x.get("seen", 0) > 900:
+                end = x.get("seen")
+            out.append({"job": x.get("job") or "", "start": x["start"], "end": end})
+        return out
+
+    def _save(self, now):
+        self._saved = now
+        if not self.path:
+            return
+        try:
+            tmp = self.path.with_suffix(".ptmp")
+            tmp.write_text(json.dumps(self.items), encoding="utf-8")
+            os.replace(tmp, self.path)
+        except Exception as e:
+            log(f"[Druckverlauf] Konnte nicht speichern: {e}")
 
 
 class Recordings:
@@ -1582,8 +1671,9 @@ class Recordings:
     nur die vollen Aufnahmen der letzten N Drucke bleiben. Zeitraffer werden nie gelöscht."""
     CACHE_S = 30
 
-    def __init__(self, ip, code, fingerprint, keep, cleanup, dry_run, notify=None, lang="de"):
+    def __init__(self, ip, code, fingerprint, keep, cleanup, dry_run, notify=None, lang="de", history=None):
         self.ip, self.code = ip, code
+        self.history = history
         self.fingerprint = (fingerprint or "").replace(":", "").strip().lower() or None
         self.keep = max(1, keep)
         self.cleanup, self.dry_run = cleanup, dry_run
@@ -1643,12 +1733,10 @@ class Recordings:
                     self.error = f"{type(e).__name__}: {e}".replace(self.code, "***")
                     log(f"[Aufnahmen] Speicher nicht lesbar: {self.error}")
                     return None
-            groups = group_recordings(rec)
+            groups = group_recordings(rec, thumbs, self.history.prints() if self.history else None)
             for g in groups:
                 first = g["files"][0]["name"][:-4] + ".jpg"
                 last = g["files"][-1]["name"][:-4] + ".jpg"
-                # Startzeit: Vorschaubild des ersten Stücks entsteht beim Start der Aufnahme
-                g["start"] = thumbs.get(first) or (g["files"][0]["end"] - 600)
                 g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
             data = {"groups": groups,
                     "timelapse": [{"name": n, "size": s, "end": t} for n, s, t in sorted(tl, key=lambda x: -x[2])],
@@ -1669,7 +1757,7 @@ class Recordings:
             return {"ok": False, "error": self.error or "?"}
         gone = {g["id"] for g in self.plan(data)} if self.cleanup else set()
         return {"ok": True, "keep": self.keep, "cleanup": self.cleanup, "dry_run": self.dry_run,
-                "groups": [{"id": g["id"], "start": g["start"], "end": g["end"], "size": g["size"],
+                "groups": [{"id": g["id"], "start": g["start"], "end": g["end"], "size": g["size"], "job": g["job"],
                             "thumb": g["thumb"], "remove": g["id"] in gone,
                             "files": [{"name": f["name"], "size": f["size"], "end": f["end"]} for f in g["files"]]}
                            for g in reversed(data["groups"])],
@@ -2131,12 +2219,14 @@ def main():
 
     remain = RemainCache(os.environ.get("STATE_DIRECTORY"))
     rec = None
+    history = PrintHistory(os.environ.get("STATE_DIRECTORY"))
     if cfg.has_section("recordings") and cfg["recordings"].getboolean("enabled", False):
         rc = cfg["recordings"]
         rec = Recordings(pr["ip"], pr["access_code"],
                          rc.get("tls_fingerprint", "") or pr.get("tls_fingerprint", ""),
                          keep=rc.getint("keep_recordings", 3), cleanup=rc.getboolean("cleanup", True),
-                         dry_run=rc.getboolean("cleanup_dry_run", True), notify=notify, lang=lang)
+                         dry_run=rc.getboolean("cleanup_dry_run", True), notify=notify, lang=lang,
+                         history=history)
         log(f"[Aufnahmen] aktiv – behalte die vollen Aufnahmen der letzten {rec.keep} Drucke"
             f"{' (TESTMODUS: löscht nichts)' if rec.dry_run else ''}" if rec.cleanup else
             "[Aufnahmen] aktiv – nur anzeigen, Aufräumen aus.")
@@ -2171,6 +2261,7 @@ def main():
             with ctrl.lock:
                 auto.check(s, now, printer.last_msg, printer.push_all)
             remain.update(s.get("trays") or [])
+            history.update(s, now)
 
             if now - last_log >= interval:
                 last_log = now
