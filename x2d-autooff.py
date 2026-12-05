@@ -1451,8 +1451,8 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  const info=d.cleanup?(L.recKeep.replace("{n}",n0(d.keep))+(d.dry_run?" "+L.recKeepDry:"")):L.recNoClean;
  let h="";
  h+=`<div class="sec">${esc(L.recTl)}</div>`;
- h+=d.timelapse.length?`<div class="parts open" style="margin-left:0">${d.timelapse.filter(t=>isName(t.name)).map(t=>`<div><span>${esc(dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(t.size))}</span>
-   <span><a href="#" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(t.name)}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`
+ h+=d.timelapse.length?`<div class="parts open" style="margin-left:0">${d.timelapse.filter(t=>isName(t.name)).map(t=>`<div><span>${t.job?`<b>${esc(t.job)}</b> · `:""}${esc(dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(t.size))}</span>
+   <span><a href="#" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`
    :`<div class="auto"><small>${esc(L.recNoTl)}</small></div>`;
  h+=`<div class="sec" style="margin-top:16px">${esc(L.recFull)}</div><div class="auto">${esc(info)}</div>`;
  if(!d.groups.length)h+=`<div class="auto">${esc(L.recNone)}</div>`;
@@ -1602,6 +1602,17 @@ def group_recordings(files, thumbs=None, prints=None, gap_s=15 * 60):
     return groups
 
 
+def timelapse_job(t, prints):
+    """Zeitraffer entsteht am Druckende -> zum Druck, der kurz davor (bis 20 min) geendet hat."""
+    best = None
+    for pr in prints:
+        end = pr.get("end")
+        if end is not None and pr["start"] <= t and -5 * 60 <= t - end <= 20 * 60:
+            if best is None or end > best["end"]:
+                best = pr
+    return best["job"] if best else None
+
+
 class PrintHistory:
     """Merkt sich, wann welcher Druck lief (aus den MQTT-Daten) – damit lassen sich die
     Kamera-Aufnahmen sicher den Drucken zuordnen und mit dem Modellnamen anzeigen."""
@@ -1733,13 +1744,15 @@ class Recordings:
                     self.error = f"{type(e).__name__}: {e}".replace(self.code, "***")
                     log(f"[Aufnahmen] Speicher nicht lesbar: {self.error}")
                     return None
-            groups = group_recordings(rec, thumbs, self.history.prints() if self.history else None)
+            prints = self.history.prints() if self.history else []
+            groups = group_recordings(rec, thumbs, prints)
             for g in groups:
                 first = g["files"][0]["name"][:-4] + ".jpg"
                 last = g["files"][-1]["name"][:-4] + ".jpg"
                 g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
             data = {"groups": groups,
-                    "timelapse": [{"name": n, "size": s, "end": t} for n, s, t in sorted(tl, key=lambda x: -x[2])],
+                    "timelapse": [{"name": n, "size": s, "end": t, "job": timelapse_job(t, prints)}
+                                  for n, s, t in sorted(tl, key=lambda x: -x[2])],
                     "thumbs": set(thumbs)}
             self._cache = (time.time(), data)
             return data
