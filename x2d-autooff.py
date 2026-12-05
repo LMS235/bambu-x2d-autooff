@@ -170,6 +170,9 @@ MSG = {
     "sw_dry":         {"de": "Testmodus: Alle Prüfungen bestanden, es wurde aber nicht geschaltet.",
                        "en": "Dry run: all checks passed, but nothing was switched."},
     "sw_error":       {"de": "Fehler beim Schalten: {e}", "en": "Error while switching: {e}"},
+    "sw_rec_busy":    {"de": "Nicht ausgeschaltet – auf dem USB-Stick wird gerade aufgeräumt. Gleich nochmal versuchen.",
+                       "en": "Not switched off – recordings on the USB stick are being cleaned up. Try again in a moment."},
+    "rec_busy":       {"de": "Aufnahmen werden gerade aufgeräumt", "en": "recordings are being cleaned up"},
     "sw_off_ok":      {"de": "Drucker ausgeschaltet.", "en": "Printer switched off."},
     "keep_set":       {"de": "Steckdose bleibt nach diesem Druck einmalig an.",
                        "en": "The plug stays on once after this print."},
@@ -212,6 +215,9 @@ MSG = {
                        "en": "Print '{job}' finished. Printer cooled down (nozzles {noz} °C), plug is now {res}."},
     "po_swerr_t":     {"de": "X2D: Abschalten fehlgeschlagen", "en": "X2D: switch-off failed"},
     "po_swerr":       {"de": "Steckdose konnte nicht geschaltet werden: {e}", "en": "The plug could not be switched: {e}"},
+    "po_rec_t":       {"de": "X2D: Aufnahmen aufgeräumt", "en": "X2D: recordings cleaned up"},
+    "po_rec":         {"de": "{n} alte Aufnahme-Stücke gelöscht, {gb} GB frei. Behalten: die letzten {keep} Drucke.",
+                       "en": "{n} old recording parts deleted, {gb} GB freed. Kept: the last {keep} prints."},
     "po_cert_t":      {"de": "X2D: Drucker-Zertifikat passt nicht", "en": "X2D: printer certificate mismatch"},
     "po_cert":        {"de": "Das Zertifikat des Druckers ({ip}) passt nicht zum hinterlegten Fingerabdruck. "
                              "Die Automatik ist aus, die Steckdose wird NICHT geschaltet. Nach einem Firmware-Update: "
@@ -327,6 +333,7 @@ DEFAULT_PRIOS = {
     "prio_delayed": -1,       # Abschalten verzögert (Firmware, AMS trocknet ...)
     "prio_pause_user": -1,    # selbst pausiert
     "prio_testmode": -1,      # Testmodus: würde jetzt ausschalten
+    "prio_cleanup": -1,       # alte Aufnahmen auf dem USB-Stick gelöscht
     "prio_failed": 0,         # Druck abgebrochen/fehlgeschlagen
     "prio_pause": 0,          # Pause wegen eines Problems
     "prio_hms": 0,            # schwere Fehlermeldung des Druckers
@@ -934,6 +941,7 @@ class AutoOff:
         self.last_reasons = None
         self.notified_reasons = set()
         self.confirm_at = None       # Zeitpunkt der Kontroll-Statusanfrage
+        self.hold = getattr(self, "hold", None)   # Rückfrage "gerade nicht abschalten" (Aufräumen)
         self.error_notified = False
         self.task_id = None
         self.hms_seen = set()
@@ -1133,7 +1141,10 @@ class AutoOff:
             return
         # (die Prüfungen oben liefen bereits mit den frischen Daten)
 
-        # 6. Schalten
+        # 6. Schalten – aber nie, während auf dem USB-Stick gelöscht wird
+        if self.hold and self.hold():
+            log("[AutoOff] Aufnahmen werden gerade aufgeräumt – Abschalten wartet.")
+            return
         n = s["nozzles"]
         noz = (f"{n[1]:.0f}/{n[0]:.0f}" if len(n) == 2 else "/".join(f"{t:.0f}" for t in n))
         if self.dry_run:
@@ -1206,6 +1217,15 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .pills{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:8px}
 .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
 .pill.on{border-color:var(--acc);color:var(--acc)}.pill.off{color:var(--mut)}
+.rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec{padding:5px 12px;font-size:14px}
+.rg{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.rg:first-child{border-top:0}
+.rg img,.rg .noimg{width:96px;height:54px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
+.rg .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:10px;font-size:11px}
+.parts{display:none;margin:0 0 8px 106px;font-size:13px}.parts.open{display:block}.parts div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed var(--line)}
+.parts a{color:var(--acc);text-decoration:none;margin-left:10px}.parts a:hover{text-decoration:underline}
+#recs .auto{margin:8px 0}#player{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+.pbox{background:var(--card);border-radius:10px;padding:10px;max-width:960px;width:100%;position:relative}.pbox video{width:100%;max-height:75vh;background:#000;border-radius:6px}
+#pclose{position:absolute;top:-14px;right:-6px;border-radius:50%;width:30px;height:30px;padding:0}
 .rst{position:absolute;top:3px;left:3px;padding:0 4px;font-size:13px;line-height:16px;border:0;background:transparent;color:var(--mut);cursor:pointer}.rst:hover{color:var(--fg)}.rem{height:4px;background:var(--line);border-radius:2px;margin:6px 4px 0;overflow:hidden}.rem>div{height:100%;background:var(--acc)}
 </style></head><body><main>
 <div class="head"><div><h1>Bambu Lab X2D</h1><div class="sub" id="sub">…</div></div>
@@ -1238,6 +1258,8 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 <div class="card"><div class="auto" style="margin-bottom:6px" data-t="details">Details</div><div id="details"></div></div>
 <div class="card"><div class="auto" id="amsinfo" style="margin-bottom:8px">AMS</div><div class="trays" id="trays"></div>
 <div id="extbox" style="display:none"><div class="auto" style="margin:14px 0 8px" data-t="extspool">Externe Spule</div><div class="trays" id="ext"></div></div></div>
+<div class="card" id="reccard" style="display:none"><div class="rechead"><span class="auto" data-t="recs">Aufnahmen</span><button id="btnRec" data-t="recShow">Anzeigen</button></div><div id="recs"></div></div>
+<div id="player" style="display:none"><div class="pbox"><button id="pclose" aria-label="close">✕</button><video id="pvideo" controls playsinline preload="metadata"></video><div class="auto" id="pname"></div></div></div>
 </div>
 </main>
 <script>
@@ -1248,7 +1270,10 @@ const col=c=>/^[0-9A-Fa-f]{6}$/.test(c||"")?c:"888888";
 const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
-  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
+  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
+  recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
+  recParts:"Teile",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recDl:"Herunterladen",recTl:"Zeitraffer",
+  recNoTl:"Keine Zeitraffer auf dem USB-Stick – der Drucker legt sie intern ab (beim Start aus Bambu Handy lässt sich der USB-Stick als Ziel wählen).",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
   isoff:"Aus",isoffT:"Drucker ist ausgeschaltet. Zum Starten oben auf „Einschalten“ klicken.",nores:"Nicht erreichbar",noresT:"Weder Drucker noch Steckdose antworten.",
@@ -1263,7 +1288,10 @@ const I={
   rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler",
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
-  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
+  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
+  recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
+  recParts:"parts",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recDl:"Download",recTl:"Timelapse",
+  recNoTl:"No timelapses on the USB stick – the printer stores them internally (when starting from Bambu Handy, the USB stick can be chosen as target).",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
   isoff:"Off",isoffT:"The printer is switched off. Click “Switch on” above to start it.",nores:"Not reachable",noresT:"Neither printer nor plug respond.",
@@ -1305,6 +1333,7 @@ function render(d){
  $("auto").textContent=L.automatic+": "+(d.auto||"–");
  const offR=d.off_reasons||[];
  if(!busy){$("btnOn").disabled=d.plug==="ON";$("btnOff").disabled=offR.length>0}
+ $("reccard").style.display=d.recordings?"":"none";
  $("keepbox").style.display=(d.keep_possible&&d.plug==="ON")?"":"none";
  $("btnKeep").textContent=d.keep_on?L.keepOff:L.keep;$("btnKeep").className=d.keep_on?"sel":"";$("btnKeep").title=L.keepT;
  $("lock").textContent=(d.plug==="ON"&&offR.length)?L.locked+": "+offR.join("; "):"";
@@ -1372,6 +1401,34 @@ async function sw(what){
  catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}
  busy=false;load()}
 $("btnOn").onclick=()=>sw("on");$("btnOff").onclick=()=>sw("off");
+const mb=b=>b>=1e9?(b/1e9).toLocaleString(L.loc,{maximumFractionDigits:1})+" GB":Math.max(1,Math.round(b/1e6))+" MB",gb=mb;
+const dt=(t,o)=>new Date(t*1000).toLocaleString(L.loc,o);
+const isName=n=>/^[A-Za-z0-9._-]{1,160}$/.test(n||"");
+async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">${esc(L.recLoading)}</div>`;$("btnRec").textContent=L.recReload;
+ let d;try{d=await (await fetch("api/rec/list")).json()}catch(e){d={ok:false,error:String(e)}}
+ if(!d.ok){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(L.recErr)}: ${esc(d.error)}</div>`;return}
+ const info=d.cleanup?(L.recKeep.replace("{n}",n0(d.keep))+(d.dry_run?" "+L.recKeepDry:"")):L.recNoClean;
+ let h=`<div class="auto">${esc(info)}</div>`;
+ if(!d.groups.length)h+=`<div class="auto">${esc(L.recNone)}</div>`;
+ d.groups.forEach((g,i)=>{const mins=Math.max(1,Math.round((g.end-g.start)/60));
+  const day=dt(g.start,{weekday:"short",day:"numeric",month:"numeric"}),t1=dt(g.start,{hour:"2-digit",minute:"2-digit"}),t2=dt(g.end,{hour:"2-digit",minute:"2-digit"});
+  h+=`<div class="rg" data-i="${i}">${g.thumb&&isName(g.thumb)?`<img loading="lazy" alt="" src="api/rec/thumb/${esc(g.thumb)}">`:`<div class="noimg"></div>`}
+   <div><b>${esc(day)} ${esc(t1)}–${esc(t2)}</b>${g.remove?`<span class="tag">${esc(d.dry_run?L.recDelDry:L.recDel)}</span>`:""}<br>
+   <small class="auto">${esc(fmtMin(mins))} · ${esc(gb(g.size))} · ${n0(g.files.length)} ${esc(L.recParts)}</small></div></div>
+   <div class="parts" id="parts${i}">${g.files.filter(f=>isName(f.name)).map((f,k)=>`<div><span>${esc(L.recPart)} ${k+1} · ${esc(L.recUntil)} ${esc(dt(f.end,{hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(f.size))}</span>
+    <span><a href="#" data-play="api/rec/rec/${esc(f.name)}" data-name="${esc(f.name)}">▶ ${esc(L.recPlay)}</a><a href="api/rec/rec/${esc(f.name)}?dl=1">⬇ ${esc(L.recDl)}</a></span></div>`).join("")}</div>`});
+ h+=`<div class="auto" style="margin-top:14px">${esc(L.recTl)}</div>`;
+ h+=d.timelapse.length?`<div class="parts open" style="margin-left:0">${d.timelapse.filter(t=>isName(t.name)).map(t=>`<div><span>${esc(dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(t.size))}</span>
+   <span><a href="#" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(t.name)}">▶ ${esc(L.recPlay)}</a><a href="api/rec/tl/${esc(t.name)}?dl=1">⬇ ${esc(L.recDl)}</a></span></div>`).join("")}</div>`
+   :`<div class="auto"><small>${esc(L.recNoTl)}</small></div>`;
+ box.innerHTML=h}
+$("btnRec").onclick=loadRecs;
+$("recs").addEventListener("click",ev=>{const a=ev.target.closest("a[data-play]");
+ if(a){ev.preventDefault();$("pvideo").src=a.dataset.play;$("pname").textContent=a.dataset.name;$("player").style.display="flex";$("pvideo").play().catch(()=>{});return}
+ const g=ev.target.closest(".rg");if(g)$("parts"+g.dataset.i).classList.toggle("open")});
+const closeP=()=>{const v=$("pvideo");v.pause();v.removeAttribute("src");v.load();$("player").style.display="none"};
+$("pclose").onclick=closeP;$("player").addEventListener("click",ev=>{if(ev.target.id==="player")closeP()});
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&$("player").style.display!=="none")closeP()});
 $("trays").addEventListener("click",async ev=>{const b=ev.target.closest("button.rst");if(!b||!confirm(L.rstQ))return;b.disabled=true;
  try{const r=await fetch(`api/remain/reset/${n0(b.dataset.ams)}/${n0(b.dataset.slot)}?lang=${lang}`,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
   $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}
@@ -1389,11 +1446,316 @@ setTheme(theme);setLang(lang);setInterval(load,5000);
 </script></body></html>"""
 
 
+# --------------------------------------------------------------------------
+# Aufnahmen auf dem USB-Stick des Druckers (FTPS, Port 990)
+# --------------------------------------------------------------------------
+import ftplib      # noqa: E402
+import socket      # noqa: E402
+import calendar    # noqa: E402
+
+REC_RE = re.compile(r"ipcam-record\.(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)\.(\d+)\.mp4")
+TL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(mp4|avi|mkv)")
+MONTHS = {m: i for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}
+
+
+class ImplicitFTPS(ftplib.FTP_TLS):
+    """FTP über TLS ab dem ersten Byte (Port 990), wie Bambu-Drucker es anbieten.
+    Datenkanal mit derselben TLS-Sitzung (verlangt der Drucker)."""
+
+    def connect(self, host, port=990, timeout=20):
+        self.host, self.port, self.timeout = host, port, timeout
+        raw = socket.create_connection((host, port), timeout)
+        self.sock = self.context.wrap_socket(raw)
+        self.af = self.sock.family
+        self.file = self.sock.makefile("r", encoding=self.encoding)
+        self.welcome = self.getresp()
+        return self.welcome
+
+    def ntransfercmd(self, cmd, rest=None):
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        if self._prot_p:
+            conn = self.context.wrap_socket(conn, session=self.sock.session)
+        return conn, size
+
+
+def parse_list_line(line, now=None):
+    """Eine Zeile aus LIST (Unix-Format) -> (name, größe, mtime) oder None."""
+    parts = line.split(None, 8)
+    if len(parts) < 9 or parts[0].startswith("d"):
+        return None
+    try:
+        size = int(parts[4])
+        mon, day, t = MONTHS[parts[5]], int(parts[6]), parts[7]
+    except (ValueError, KeyError):
+        return None
+    now = now or time.time()
+    if ":" in t:                       # aktuelles Jahr (ältere Dateien zeigen das Jahr statt der Uhrzeit)
+        hh, mm = (int(x) for x in t.split(":"))
+        year = time.gmtime(now).tm_year
+        ts = calendar.timegm((year, mon, day, hh, mm, 0))
+        if ts > now + 86400:
+            ts = calendar.timegm((year - 1, mon, day, hh, mm, 0))
+    else:
+        ts = calendar.timegm((int(t), mon, day, 0, 0, 0))
+    return parts[8], size, ts
+
+
+def group_recordings(files, gap_s=15 * 60):
+    """Aufnahme-Stücke zu Drucken zusammenfassen.
+    Der Drucker nimmt pro Druck durchgehend auf und teilt in Stücke gleicher Größe;
+    ein neuer Druck beginnt nach einer Lücke oder nach einem (kürzeren) Schlussstück."""
+    items = []
+    for name, size, mtime in files:
+        m = REC_RE.fullmatch(name)
+        if m:
+            y, mo, d, h, mi, s = (int(x) for x in m.groups()[:6])
+            items.append({"name": name, "size": size, "end": mtime,
+                          "stamp": calendar.timegm((y, mo, d, h, mi, s))})
+    items.sort(key=lambda x: (x["stamp"], x["name"]))
+    full = max((x["size"] for x in items), default=0)
+    groups, cur, prev = [], None, None
+    for it in items:
+        new = (cur is None or it["stamp"] - prev["stamp"] > gap_s
+               or prev["size"] < 0.9 * full)
+        if new:
+            cur = {"files": []}
+            groups.append(cur)
+        cur["files"].append(it)
+        prev = it
+    for g in groups:
+        g["size"] = sum(f["size"] for f in g["files"])
+        g["end"] = max(f["end"] for f in g["files"])
+        g["id"] = g["files"][0]["name"]
+    return groups
+
+
+class Recordings:
+    """Liest die Aufnahmen vom USB-Stick, liefert sie ans Webinterface und räumt auf:
+    nur die vollen Aufnahmen der letzten N Drucke bleiben. Zeitraffer werden nie gelöscht."""
+    CACHE_S = 30
+
+    def __init__(self, ip, code, fingerprint, keep, cleanup, dry_run, notify=None, lang="de"):
+        self.ip, self.code = ip, code
+        self.fingerprint = (fingerprint or "").replace(":", "").strip().lower() or None
+        self.keep = max(1, keep)
+        self.cleanup, self.dry_run = cleanup, dry_run
+        self.notify, self.lang = notify or NoNotify(), lang
+        self.sem = threading.BoundedSemaphore(2)     # nicht mehr als 2 Verbindungen gleichzeitig
+        self.lock = threading.Lock()
+        self._cache = (0.0, None)
+        self._last_plan = None
+        self._fp_warned = False
+        self.error = None
+        self.busy = False                             # True, solange gelöscht wird
+
+    # ---- Verbindung -------------------------------------------------------
+    def _connect(self):
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE      # selbstsigniert -> stattdessen Fingerabdruck prüfen
+        ftp = ImplicitFTPS(context=ctx)
+        ftp.connect(self.ip, 990, timeout=20)
+        fp = hashlib.sha256(ftp.sock.getpeercert(binary_form=True)).hexdigest()
+        if self.fingerprint and fp != self.fingerprint:
+            ftp.close()
+            if not self._fp_warned:
+                self._fp_warned = True
+                log(f"[Aufnahmen] Zertifikat des Speicherzugangs ({fp}) passt nicht zum Fingerabdruck – "
+                    "kein Zugriff. Ist es wirklich der Drucker, den Wert als tls_fingerprint unter [recordings] eintragen.")
+            raise ConnectionError("certificate mismatch")
+        ftp.login("bblp", self.code)
+        ftp.prot_p()
+        return ftp
+
+    def _list(self, ftp, path):
+        lines = []
+        ftp.retrlines(f"LIST {path}", lines.append)
+        return [x for x in (parse_list_line(line) for line in lines) if x]
+
+    # ---- Übersicht --------------------------------------------------------
+    def overview(self, force=False):
+        with self.lock:
+            ts, data = self._cache
+            if data is not None and not force and time.time() - ts < self.CACHE_S:
+                return data
+            with self.sem:
+                try:
+                    ftp = self._connect()
+                    try:
+                        rec = self._list(ftp, "/ipcam/")
+                        thumbs = {n: t for n, _, t in self._list(ftp, "/ipcam/thumbnail/")}
+                        tl = [x for x in self._list(ftp, "/timelapse/") if TL_RE.fullmatch(x[0])]
+                    finally:
+                        try:
+                            ftp.quit()
+                        except Exception:
+                            ftp.close()
+                    self.error = None
+                except Exception as e:
+                    self.error = f"{type(e).__name__}: {e}".replace(self.code, "***")
+                    log(f"[Aufnahmen] Speicher nicht lesbar: {self.error}")
+                    return None
+            groups = group_recordings(rec)
+            for g in groups:
+                first = g["files"][0]["name"][:-4] + ".jpg"
+                last = g["files"][-1]["name"][:-4] + ".jpg"
+                # Startzeit: Vorschaubild des ersten Stücks entsteht beim Start der Aufnahme
+                g["start"] = thumbs.get(first) or (g["files"][0]["end"] - 600)
+                g["thumb"] = last if last in thumbs else (first if first in thumbs else None)
+            data = {"groups": groups,
+                    "timelapse": [{"name": n, "size": s, "end": t} for n, s, t in sorted(tl, key=lambda x: -x[2])],
+                    "thumbs": set(thumbs)}
+            self._cache = (time.time(), data)
+            return data
+
+    def plan(self, data):
+        """Welche Drucke fallen beim Aufräumen weg? Nie der neueste, nie ein laufender."""
+        groups = data["groups"]
+        if len(groups) <= self.keep:
+            return []
+        return groups[:-self.keep]
+
+    def public(self, lang="de"):
+        data = self.overview()
+        if data is None:
+            return {"ok": False, "error": self.error or "?"}
+        gone = {g["id"] for g in self.plan(data)} if self.cleanup else set()
+        return {"ok": True, "keep": self.keep, "cleanup": self.cleanup, "dry_run": self.dry_run,
+                "groups": [{"id": g["id"], "start": g["start"], "end": g["end"], "size": g["size"],
+                            "thumb": g["thumb"], "remove": g["id"] in gone,
+                            "files": [{"name": f["name"], "size": f["size"], "end": f["end"]} for f in g["files"]]}
+                           for g in reversed(data["groups"])],
+                "timelapse": data["timelapse"]}
+
+    # ---- Aufräumen --------------------------------------------------------
+    def maybe_cleanup(self, printer_state):
+        """Vom Hauptprogramm aufgerufen, wenn der Drucker ruhig ist."""
+        if not self.cleanup or printer_state not in ("IDLE", "FINISH", "FAILED"):
+            return
+        data = self.overview(force=True)
+        if data is None:
+            return
+        victims = self.plan(data)
+        if not victims:
+            self._last_plan = None
+            return
+        newest_end = max(g["end"] for g in data["groups"])
+        names = [f["name"] for g in victims for f in g["files"]]
+        if any(g["end"] > newest_end - 60 for g in victims) or time.time() - newest_end < 3 * 60:
+            return                                    # es wird (vielleicht) noch geschrieben
+        size = sum(g["size"] for g in victims)
+        summary = (f"{len(names)} Aufnahme-Stücke aus {len(victims)} Druck(en), "
+                   f"{size / 1e9:.1f} GB (behalte die letzten {self.keep} Drucke)")
+        if self.dry_run:
+            key = tuple(names)
+            if key != self._last_plan:
+                self._last_plan = key
+                log(f"[Aufnahmen] TESTMODUS – würde löschen: {summary}")
+                for g in victims:
+                    log(f"[Aufnahmen]   Druck {time.strftime('%d.%m. %H:%M', time.gmtime(g['start']))}–"
+                        f"{time.strftime('%H:%M', time.gmtime(g['end']))} UTC: "
+                        f"{g['files'][0]['name']} … {g['files'][-1]['name']} ({len(g['files'])} Stücke)")
+            return
+        self.busy = True
+        try:
+            deleted, freed = self._delete(victims, data["thumbs"])
+        finally:
+            self.busy = False
+        self._cache = (0.0, None)
+        if deleted:
+            log(f"[Aufnahmen] Aufgeräumt: {deleted} Stücke gelöscht, {freed / 1e9:.1f} GB frei geworden.")
+            self.notify.send(tr("po_rec_t", self.lang),
+                             tr("po_rec", self.lang, n=deleted, gb=f"{freed / 1e9:.1f}", keep=self.keep),
+                             "prio_cleanup")
+
+    def _delete(self, victims, thumbs):
+        deleted = freed = 0
+        with self.sem:
+            ftp = self._connect()
+            try:
+                for g in victims:
+                    for f in g["files"]:
+                        if not REC_RE.fullmatch(f["name"]):          # doppelte Sicherheit
+                            continue
+                        try:
+                            ftp.delete(f"/ipcam/{f['name']}")
+                            deleted += 1
+                            freed += f["size"]
+                        except ftplib.all_errors as e:
+                            log(f"[Aufnahmen] {f['name']} nicht gelöscht: {e}")
+                            continue
+                        jpg = f["name"][:-4] + ".jpg"
+                        if jpg in thumbs:
+                            try:
+                                ftp.delete(f"/ipcam/thumbnail/{jpg}")
+                            except ftplib.all_errors:
+                                pass
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:
+                    ftp.close()
+        return deleted, freed
+
+    # ---- Dateien ausliefern -----------------------------------------------
+    def resolve(self, kind, name):
+        """Nur Dateien, die wirklich in der Übersicht stehen – kein freier Pfad von außen."""
+        data = self.overview()
+        if data is None:
+            return None
+        if kind == "rec" and REC_RE.fullmatch(name):
+            for g in data["groups"]:
+                for f in g["files"]:
+                    if f["name"] == name:
+                        return f"/ipcam/{name}", f["size"]
+        elif kind == "thumb" and name in data["thumbs"]:
+            return f"/ipcam/thumbnail/{name}", None
+        elif kind == "tl":
+            for t in data["timelapse"]:
+                if t["name"] == name:
+                    return f"/timelapse/{name}", t["size"]
+        return None
+
+    def stream(self, path, start, length, write):
+        """Ausschnitt einer Datei vom Drucker lesen und weitergeben (für Abspielen mit Spulen)."""
+        with self.sem:
+            ftp = self._connect()
+            try:
+                ftp.voidcmd("TYPE I")
+                conn = ftp.transfercmd(f"RETR {path}", rest=start or None)
+                left = length
+                try:
+                    while left is None or left > 0:
+                        buf = conn.recv(65536 if left is None else min(65536, left))
+                        if not buf:
+                            break
+                        write(buf)
+                        if left is not None:
+                            left -= len(buf)
+                finally:
+                    conn.close()
+            finally:
+                ftp.close()        # Übertragung evtl. abgebrochen -> Verbindung einfach schließen
+
+    def read_small(self, path, limit=2_000_000):
+        out = bytearray()
+
+        def w(b):
+            out.extend(b)
+            if len(out) > limit:
+                raise ValueError("too large")
+        self.stream(path, 0, None, w)
+        return bytes(out)
+
+
+
 class Controller:
     """Verbindet Webinterface, Automatik, Drucker und Steckdose (thread-sicher)."""
 
-    def __init__(self, printer, plug, auto, notify, remain=None):
+    def __init__(self, printer, plug, auto, notify, remain=None, rec=None):
         self.printer = printer
+        self.rec = rec
         self.remain = remain or RemainCache(None)
         self.plug = plug
         self.auto = auto
@@ -1426,6 +1788,8 @@ class Controller:
             if snap["state"] in AutoOff.ACTIVE or snap["state"] == "UNKNOWN":
                 off_reasons.append(("printer_active", {"st": snap["state"]}))
             off_reasons += busy_reasons(snap, self.auto.upgrade_ok, self.auto.cooldown_temp)
+            if self.rec is not None and self.rec.busy:
+                off_reasons.append(("rec_busy", {}))
         if snap is not None:
             snap["trays"] = self.remain.apply(snap.get("trays") or [])
             stg = snap.get("stg_cur")
@@ -1437,6 +1801,7 @@ class Controller:
             "auto": self.auto.info(now, lang),
             "dry_run": self.auto.dry_run,
             "keep_on": self.auto.keep_on,
+            "recordings": self.rec is not None,
             "keep_possible": bool(self.auto.watching or self.auto.pending),
             "off_reasons": [fmt_reason(r, lang) for r in off_reasons],
             # Reine Hinweise (Stufe 3/4), zu denen Bambu keinen Text veröffentlicht, sind interne
@@ -1494,6 +1859,8 @@ class Controller:
 
             if not self.printer.connected:
                 return False, tr("sw_unreach", lang)
+            if self.rec is not None and self.rec.busy:
+                return False, tr("sw_rec_busy", lang)
 
             # Frischen Gesamtstatus anfordern und bis zu 10 s darauf warten
             asked = time.time()
@@ -1526,6 +1893,8 @@ class Controller:
 
 
 def start_web(ctrl, port):
+    thumb_cache = {}
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):       # keine Zugriffslogs ins Journal
             pass
@@ -1554,8 +1923,66 @@ def start_web(ctrl, port):
                 self._send(200, WEB_PAGE, "text/html")
             elif path == "/api/status":
                 self._json(200, ctrl.status(lang))
+            elif path.startswith("/api/rec/") and ctrl.rec is not None:
+                self._rec(path)
             else:
                 self._json(404, {"error": "not found"})
+
+        def _rec(self, path):
+            rec = ctrl.rec
+            if path == "/api/rec/list":
+                return self._json(200, rec.public())
+            m = re.fullmatch(r"/api/rec/(rec|tl|thumb)/([A-Za-z0-9._-]{1,160})", path)
+            hit = rec.resolve(m.group(1), m.group(2)) if m else None
+            if not hit:
+                return self._json(404, {"error": "not found"})
+            kind, name = m.group(1), m.group(2)
+            fpath, size = hit
+            try:
+                if kind == "thumb":
+                    data = thumb_cache.get(name) or rec.read_small(fpath)
+                    if len(thumb_cache) > 400:
+                        thumb_cache.clear()
+                    thumb_cache[name] = data
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "private, max-age=86400")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                start, end = 0, size - 1
+                rng = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
+                partial = bool(rng and (rng.group(1) or rng.group(2)))
+                if partial:
+                    if rng.group(1):
+                        start = int(rng.group(1))
+                        if rng.group(2):
+                            end = min(int(rng.group(2)), size - 1)
+                    else:
+                        start = max(0, size - int(rng.group(2)))
+                    if start > end or start >= size:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{size}")
+                        self.end_headers()
+                        return
+                length = end - start + 1
+                self.send_response(206 if partial else 200)
+                ctype = "video/mp4" if name.endswith(".mp4") else "video/x-msvideo" if name.endswith(".avi") else "application/octet-stream"
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(length))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("X-Accel-Buffering", "no")       # nginx: nicht zwischenspeichern
+                if partial:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                if "dl=1" in self.path.partition("?")[2].split("&"):
+                    self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                self.end_headers()
+                rec.stream(fpath, start, length, self.wfile.write)
+            except (BrokenPipeError, ConnectionResetError):
+                pass                                  # Browser hat abgebrochen (z. B. beim Spulen)
+            except Exception as e:
+                log(f"[Aufnahmen] Übertragung fehlgeschlagen: {type(e).__name__}")
 
         def do_POST(self):
             # Schutz gegen fremde Webseiten (CSRF): nur unsere eigene Seite setzt diesen Header
@@ -1654,7 +2081,29 @@ def main():
         tr("po_cert_t", lang), tr("po_cert", lang, ip=printer.ip), "prio_cert")
 
     remain = RemainCache(os.environ.get("STATE_DIRECTORY"))
-    ctrl = Controller(printer, plug, auto, notify, remain)
+    rec = None
+    if cfg.has_section("recordings") and cfg["recordings"].getboolean("enabled", False):
+        rc = cfg["recordings"]
+        rec = Recordings(pr["ip"], pr["access_code"],
+                         rc.get("tls_fingerprint", "") or pr.get("tls_fingerprint", ""),
+                         keep=rc.getint("keep_recordings", 3), cleanup=rc.getboolean("cleanup", True),
+                         dry_run=rc.getboolean("cleanup_dry_run", True), notify=notify, lang=lang)
+        log(f"[Aufnahmen] aktiv – behalte die vollen Aufnahmen der letzten {rec.keep} Drucke"
+            f"{' (TESTMODUS: löscht nichts)' if rec.dry_run else ''}" if rec.cleanup else
+            "[Aufnahmen] aktiv – nur anzeigen, Aufräumen aus.")
+
+        def rec_loop():
+            time.sleep(60)
+            while True:
+                try:
+                    if printer.connected and time.time() - printer.last_msg < 600:
+                        rec.maybe_cleanup(printer.snapshot()["state"])
+                except Exception as e:
+                    log(f"[Aufnahmen] Aufräumen fehlgeschlagen: {type(e).__name__}: {e}")
+                time.sleep(120)
+        threading.Thread(target=rec_loop, daemon=True).start()
+        auto.hold = lambda: rec.busy
+    ctrl = Controller(printer, plug, auto, notify, remain, rec)
     if cfg.has_section("web") and cfg["web"].getboolean("enabled", False):
         start_web(ctrl, cfg["web"].getint("port", 8088))
 

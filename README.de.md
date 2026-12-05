@@ -39,6 +39,7 @@ Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
 - **Übersteht Neustarts** des Servers: der überwachte Druck wird gemerkt und nur fortgesetzt, wenn der Drucker noch genau diesen Auftrag meldet
 - **Schaltet nie ab**, nur weil der Drucker eingeschaltet wurde – nur nach einem Druck, den das Script gesehen hat
 - **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Restmenge (letzter bekannter Wert je Bambu-Spule bleibt erhalten, da das AMS nach dem Einschalten für unbenutzte Spulen 100 % meldet; ein kleines ↺ je Spule verwirft ihn), externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen (mit Link zur Erklärung bei Bambu Lab), Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen, und „Nach diesem Druck anlassen“ setzt das automatische Abschalten einmalig aus (z. B. wenn gleich der nächste Druck folgt)
+- **Kamera-Aufnahmen** (optional): Der X2D nimmt jeden Druck vollständig auf dem USB-Stick auf (rund 250 MB alle 10 Minuten). Das Webinterface listet sie pro Druck mit Vorschau und spielt sie ab oder lädt sie herunter; ältere Aufnahmen werden automatisch gelöscht, nur die der letzten N Drucke bleiben – siehe [Aufnahmen](#aufnahmen)
 - **Pushover** (optional) bei Druckende, Abbruch, Pause, Druckerfehlern und Abschalten – Priorität je Ereignis einstellbar
 - **Druckerfehler im Klartext** (Deutsch/Englisch) im Webinterface und in Pushover-Nachrichten, z. B. *„Gespültes Filament hat sich im Abfallschacht angesammelt …“* – siehe [Fehlertexte](#fehlertexte)
 - **Funktioniert mit jeder Tasmota-Steckdose** (getestet mit Delock 11826)
@@ -112,6 +113,7 @@ Siehe [`config.ini.example`](config.ini.example) – jede Option ist kommentiert
 | `prio_delayed` | Abschalten verzögert (Firmware, AMS trocknet …) | -1 |
 | `prio_pause_user` | selbst pausiert | -1 |
 | `prio_testmode` | Testmodus: würde jetzt ausschalten | -1 |
+| `prio_cleanup` | alte Aufnahmen vom USB-Stick gelöscht | -1 |
 | `prio_failed` | Druck abgebrochen/fehlgeschlagen | 0 |
 | `prio_pause` | Pause wegen eines Problems | 0 |
 | `prio_hms` | schwere Druckermeldung (HMS) | 0 |
@@ -125,6 +127,18 @@ Siehe [`config.ini.example`](config.ini.example) – jede Option ist kommentiert
 In der `config.ini` einschalten (`[web] enabled = true`). Es lauscht **nur auf 127.0.0.1**. Für den Zugriff im LAN nginx davorschalten – siehe [`nginx/x2d.conf.example`](nginx/x2d.conf.example) (HTTPS, Passwort, nur LAN). Die einzelnen Befehle (eigenes Zertifikat, Passwort, nginx, UFW) stehen in der [englischen README](README.md#web-interface-optional).
 
 **Diesen Port niemals im Router freigeben.**
+
+## Aufnahmen
+
+Ist die Videoaufnahme eingeschaltet, nimmt der X2D jeden Druck vollständig auf dem USB-Stick auf (Ordner `ipcam`), in Teilen zu etwa 250 MB (rund 10 Minuten). Bambu Studio kann sie beim X2D nicht anzeigen, und der Drucker löscht sie nie – so kommen schnell zig Gigabyte zusammen.
+
+Mit `[recordings] enabled = true` liest der Dienst den Stick per **FTPS** (Port 990, Benutzer `bblp`, gleicher Access Code, Zertifikat wird gegen `tls_fingerprint` geprüft):
+
+- **Webinterface → Aufnahmen**: ein Eintrag pro Druck mit Datum, Dauer, Größe und Vorschaubild; per Klick die einzelnen Teile, jeweils im Browser abspielbar (mit Spulen) oder zum Herunterladen. Zeitraffer aus dem Ordner `timelapse` stehen ebenfalls dort.
+- **Aufräumen**: Nur die vollen Aufnahmen der letzten `keep_recordings` Drucke bleiben, ältere Teile (samt Vorschaubild) werden gelöscht. Einen Druck erkennt das Script an der Lücke zwischen den Aufnahmen und am kürzeren letzten Teil. Aufgeräumt wird nur, wenn der Drucker ruhig ist und die letzte Aufnahme ein paar Minuten vorbei ist, nie während eines Drucks – und das automatische Abschalten wartet, solange gelöscht wird. Zeitraffer werden nie gelöscht.
+- `cleanup_dry_run = true` (Standard) schreibt nur ins Log, was gelöscht würde – prüfen mit `journalctl -u x2d-autooff | grep Aufnahmen`, danach auf `false` stellen.
+
+Hinweis: Der X2D legt Zeitraffer im internen Speicher ab, an den man per FTPS nicht herankommt. Startet man einen Druck aus Bambu Handy, lässt sich dort der USB-Stick als Ziel wählen. Ob der Browser die Aufnahmen abspielen kann, hängt von ihrem Videoformat ab.
 
 ## Fehlertexte
 

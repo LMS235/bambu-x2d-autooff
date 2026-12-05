@@ -39,6 +39,7 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
 - **Survives restarts** of the server: the watched print is remembered and only resumed if the printer still reports the same job
 - **Never switches off** after merely powering the printer on – only after a print it has seen
 - **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots and remaining filament (last known value kept per Bambu spool, since the AMS reports 100 % for unused spools after power-on; a small ↺ per spool discards it), external spool, fans, light, storage, Wi-Fi, AI features, printer errors (with a link to Bambu Lab's explanation), plug on/off – the *off* button uses the same safety checks, and *Keep on after this print* skips the automatic switch-off once (e.g. when the next print follows right away)
+- **Camera recordings** (optional): the X2D records every print in full on its USB stick (~250 MB every 10 minutes). The web interface lists them per print with a preview and plays or downloads them; older recordings are deleted automatically, only the last N prints are kept – see [Recordings](#recordings)
 - **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
 - **Printer errors in plain language** (German/English) in the web interface and in Pushover messages, e.g. *“Purged filament has piled up in the waste chute …”* – see [Error texts](#error-texts)
 - **Works with any Tasmota plug** (tested with Delock 11826)
@@ -112,6 +113,7 @@ See [`config.ini.example`](config.ini.example) – every option is commented. Af
 | `prio_delayed` | switch-off delayed (firmware, AMS drying …) | -1 |
 | `prio_pause_user` | paused by user | -1 |
 | `prio_testmode` | dry run: would switch off now | -1 |
+| `prio_cleanup` | old recordings deleted from the USB stick | -1 |
 | `prio_failed` | print failed or cancelled | 0 |
 | `prio_pause` | paused because of a problem | 0 |
 | `prio_hms` | serious printer error (HMS) | 0 |
@@ -147,6 +149,18 @@ ufw allow from 192.168.1.0/24 to any port 444 proto tcp comment 'X2D web interfa
 ```
 
 **Never forward this port on your router.**
+
+## Recordings
+
+With video recording switched on, the X2D records every print in full on its USB stick (folder `ipcam`), split into parts of about 250 MB (~10 minutes). Bambu Studio cannot show them for the X2D, and the printer never deletes them – they easily add up to tens of gigabytes.
+
+With `[recordings] enabled = true` the service reads the stick over **FTPS** (port 990, user `bblp`, same access code, certificate checked against `tls_fingerprint`):
+
+- **Web interface → Recordings**: one entry per print with date, duration, size and preview image; click it to see the parts, each can be played in the browser (with seeking) or downloaded. Timelapses from the `timelapse` folder are listed too.
+- **Cleanup**: only the full recordings of the last `keep_recordings` prints stay, older parts (and their preview images) are deleted. A print is recognised by the gap between recordings and by its shorter last part. Cleanup only runs while the printer is idle and the last recording ended a few minutes ago, never during a print – and the automatic switch-off waits while files are being deleted. Timelapses are never deleted.
+- `cleanup_dry_run = true` (default) only logs what would be deleted – check it with `journalctl -u x2d-autooff | grep Aufnahmen`, then set it to `false`.
+
+Note: on the X2D, timelapses are stored in the printer's internal storage, which is not reachable over FTPS. Starting a print from Bambu Handy lets you choose the USB stick as timelapse target. Whether the browser can play the recordings depends on their video codec.
 
 ## Error texts
 

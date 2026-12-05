@@ -40,11 +40,21 @@ prio_off          = -1   # Steckdose ausgeschaltet / plug switched off
 prio_delayed      = -1   # Abschalten verzögert / switch-off delayed
 prio_pause_user   = -1   # selbst pausiert / paused by user
 prio_testmode     = -1   # Testmodus / dry run
+prio_cleanup      = -1   # alte Aufnahmen gelöscht / old recordings deleted
 prio_failed       = 0    # Druck abgebrochen/fehlgeschlagen / print failed or cancelled
 prio_pause        = 0    # Pause wegen Problem / paused because of a problem
 prio_hms          = 0    # schwere Druckermeldung / serious printer error (HMS)
 prio_switch_error = 0    # Steckdose nicht schaltbar / plug could not be switched
 prio_cert         = 0    # Drucker-Zertifikat passt nicht / printer certificate mismatch
+
+[recordings]
+# Volle Kamera-Aufnahmen auf dem USB-Stick des Druckers (FTPS, Port 990, gleicher Access Code).
+# Full camera recordings on the printer's USB stick (FTPS, port 990, same access code).
+enabled          = false
+keep_recordings  = 3       # volle Aufnahmen der letzten N Drucke behalten / keep full recordings of the last N prints
+cleanup          = true    # ältere automatisch löschen (nur wenn der Drucker ruhig ist) / delete older ones (only when idle)
+cleanup_dry_run  = true    # erst testen: nur ins Log schreiben, was gelöscht würde / test first: only log what would be deleted
+# tls_fingerprint =        # nur nötig, falls der Speicherzugang ein anderes Zertifikat hat als MQTT / only if storage uses another cert
 
 [web]
 enabled = false
