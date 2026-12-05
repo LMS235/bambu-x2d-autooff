@@ -1223,7 +1223,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .rg .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:10px;font-size:11px}
 .parts{display:none;margin:0 0 8px 106px;font-size:13px}.parts.open{display:block}.parts div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed var(--line)}
 .parts a{color:var(--acc);text-decoration:none;margin-left:10px}.parts a:hover{text-decoration:underline}
-#recs .auto{margin:8px 0}#player{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+#recs .auto{margin:8px 0}#recs .sec{font-weight:600;margin:10px 0 2px}#player{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
 .pbox{background:var(--card);border-radius:10px;padding:10px;max-width:960px;width:100%;position:relative}.pbox video{width:100%;max-height:75vh;background:#000;border-radius:6px}
 .pv{position:relative;background:#000;border-radius:6px;overflow:hidden}.pv video{width:100%;max-height:72vh;display:block;background:#000}.pv video.hid{display:none}
 .pctl{display:flex;align-items:center;gap:8px;margin-top:8px}.pctl input{flex:1;accent-color:var(--acc)}.pctl button{padding:3px 10px;min-width:38px}.pctl select{padding:3px;border-radius:6px;background:var(--card);color:var(--fg);border:1px solid var(--line)}
@@ -1279,7 +1279,7 @@ const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
-  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",
+  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",recFull:"Volle Aufnahmen",
   recNoTl:"Keine Zeitraffer auf dem USB-Stick. Beim Senden in Bambu Studio (Symbol neben „Zeitraffer“) oder in Bambu Handy „Extern“ als Ziel wählen – ist der Stick voll, landen sie sonst intern.",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
@@ -1297,7 +1297,7 @@ const I={
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
-  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",
+  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",recFull:"Full recordings",
   recNoTl:"No timelapses on the USB stick. When sending from Bambu Studio (icon next to “Timelapse”) or Bambu Handy, choose “External” as target – if the stick is full they go to internal storage.",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
@@ -1447,7 +1447,12 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  let d;try{d=await (await fetch("api/rec/list")).json()}catch(e){d={ok:false,error:String(e)}}
  recData=d;if(!d.ok){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(L.recErr)}: ${esc(d.error)}</div>`;return}
  const info=d.cleanup?(L.recKeep.replace("{n}",n0(d.keep))+(d.dry_run?" "+L.recKeepDry:"")):L.recNoClean;
- let h=`<div class="auto">${esc(info)}</div>`;
+ let h="";
+ h+=`<div class="sec">${esc(L.recTl)}</div>`;
+ h+=d.timelapse.length?`<div class="parts open" style="margin-left:0">${d.timelapse.filter(t=>isName(t.name)).map(t=>`<div><span>${esc(dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(t.size))}</span>
+   <span><a href="#" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(t.name)}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`
+   :`<div class="auto"><small>${esc(L.recNoTl)}</small></div>`;
+ h+=`<div class="sec" style="margin-top:16px">${esc(L.recFull)}</div><div class="auto">${esc(info)}</div>`;
  if(!d.groups.length)h+=`<div class="auto">${esc(L.recNone)}</div>`;
  d.groups.forEach((g,i)=>{const mins=Math.max(1,Math.round((g.end-g.start)/60));
   const day=dt(g.start,{weekday:"short",day:"numeric",month:"numeric"}),t1=dt(g.start,{hour:"2-digit",minute:"2-digit"}),t2=dt(g.end,{hour:"2-digit",minute:"2-digit"});
@@ -1457,10 +1462,6 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
    <div class="gact"><a href="#" data-all="${i}">▶ ${esc(L.recPlayAll)}</a></div></div></div>
    <div class="parts" id="parts${i}">${g.files.filter(f=>isName(f.name)).map((f,k)=>`<div><span>${esc(L.recPart)} ${k+1} · ${esc(L.recUntil)} ${esc(dt(f.end,{hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(f.size))}</span>
     <span><a href="#" data-gi="${i}" data-k="${k}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`});
- h+=`<div class="auto" style="margin-top:14px">${esc(L.recTl)}</div>`;
- h+=d.timelapse.length?`<div class="parts open" style="margin-left:0">${d.timelapse.filter(t=>isName(t.name)).map(t=>`<div><span>${esc(dt(t.end,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(t.size))}</span>
-   <span><a href="#" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(t.name)}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`
-   :`<div class="auto"><small>${esc(L.recNoTl)}</small></div>`;
  box.innerHTML=h}
 $("btnRec").onclick=loadRecs;
 $("recs").addEventListener("click",ev=>{
