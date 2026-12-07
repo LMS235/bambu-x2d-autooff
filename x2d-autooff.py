@@ -1225,7 +1225,9 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .rg .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:10px;font-size:11px}
 .parts{display:none;margin:0 0 8px 106px;font-size:13px}.parts.open{display:block}.parts div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed var(--line)}
 .parts a{color:var(--acc);text-decoration:none;margin-left:10px}.parts a:hover{text-decoration:underline}
-#recs .auto{margin:8px 0}#recs .sec{font-weight:600;margin:10px 0 2px}#player{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+#recs .auto{margin:8px 0}.tlnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}.tlnav button{padding:4px 10px;font-size:13px}.tlnav span{flex:1;text-align:center}
+#tlall{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:8;padding:12px}
+.tlbox2{background:var(--card);border-radius:10px;padding:14px;width:100%;max-width:620px;max-height:85vh;overflow:auto}#tlallList .auto{margin:4px 0}.tlbox2 .rechead{position:sticky;top:-14px;background:var(--card);padding:6px 0 8px;z-index:1}#tlclose{padding:2px 10px}#recs .sec{font-weight:600;margin:10px 0 2px}#player{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
 .pbox{background:var(--card);border-radius:10px;padding:10px;max-width:960px;width:100%;position:relative}.pbox video{width:100%;max-height:75vh;background:#000;border-radius:6px}
 .pv{position:relative;background:#000;border-radius:6px;overflow:hidden}.pv video{width:100%;max-height:72vh;display:block;background:#000}.pv video.hid{display:none}
 .pctl{display:flex;align-items:center;gap:8px;margin-top:8px}.pctl input{flex:1;accent-color:var(--acc)}.pctl button{padding:3px 10px;min-width:38px}.pctl select{padding:3px;border-radius:6px;background:var(--card);color:var(--fg);border:1px solid var(--line)}
@@ -1265,6 +1267,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 <div class="card"><div class="auto" id="amsinfo" style="margin-bottom:8px">AMS</div><div class="trays" id="trays"></div>
 <div id="extbox" style="display:none"><div class="auto" style="margin:14px 0 8px" data-t="extspool">Externe Spule</div><div class="trays" id="ext"></div></div></div>
 <div class="card" id="reccard" style="display:none"><div class="rechead"><span class="auto" data-t="recs">Aufnahmen</span><button id="btnRec" data-t="recShow">Anzeigen</button></div><div id="recs"></div></div>
+<div id="tlall" style="display:none"><div class="tlbox2"><div class="rechead"><b data-t="tlAllT">Alle Zeitraffer</b><button id="tlclose">✕</button></div><div id="tlallList"></div></div></div>
 <div id="player" style="display:none"><div class="pbox"><button id="pclose" aria-label="close">✕</button><div class="pv"><video id="pv0" playsinline preload="auto"></video><video id="pv1" playsinline preload="auto"></video></div>
 <div class="pctl"><button id="pplay">▶</button><input type="range" id="pseek" min="0" max="1" step="1" value="0"><span id="ptime" class="auto">0:00 / 0:00</span>
 <select id="prate"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select><button id="pfull">⛶</button></div>
@@ -1281,7 +1284,7 @@ const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
-  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar (NAS aus?) – nächster Versuch",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
+  recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",tlNewer:"Neuere",tlOlder:"Ältere",tlOf:"von",tlAll:"Alle anzeigen",tlAllT:"Alle Zeitraffer",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar (NAS aus?) – nächster Versuch",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
   recNoTl:"Keine Zeitraffer auf dem USB-Stick. Beim Senden in Bambu Studio (Symbol neben „Zeitraffer“) oder in Bambu Handy „Extern“ als Ziel wählen – ist der Stick voll, landen sie sonst intern.",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
   dry:"Testmodus",noserver:"Keine Verbindung zum Server",unknown:"unbekannt",automatic:"Automatik",locked:"Ausschalten gesperrt",
   starting:"Drucker startet …",startingT:"Die Steckdose ist an. Sobald der Drucker hochgefahren ist (ca. 1–2 Minuten), erscheinen hier wieder alle Werte.",
@@ -1299,7 +1302,7 @@ const I={
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
-  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable (NAS off?) – next try",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
+  recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",tlNewer:"Newer",tlOlder:"Older",tlOf:"of",tlAll:"Show all",tlAllT:"All timelapses",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable (NAS off?) – next try",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
   recNoTl:"No timelapses on the USB stick. When sending from Bambu Studio (icon next to “Timelapse”) or Bambu Handy, choose “External” as target – if the stick is full they go to internal storage.",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
   dry:"Dry run",noserver:"No connection to the server",unknown:"unknown",automatic:"Automation",locked:"Switch-off locked",
   starting:"Printer starting …",startingT:"The plug is on. As soon as the printer has booted (about 1–2 minutes), all values will appear here again.",
@@ -1452,12 +1455,7 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
  let h="";
  if(d.backup){const b=d.backup;h+=`<div class="auto"><small>${esc(L.recBackup)}: ${esc(b.dir)} · ${n0(b.files)} ${esc(L.recBackupFiles)}${b.videos?` + ${n0(b.videos)} ${esc(L.recParts)}`:""}${b.last_ok?" · "+esc(L.recBackupLast)+" "+esc(dt(b.last_ok,{hour:"2-digit",minute:"2-digit"})):""}${b.error?` · <span style="color:var(--warn)">${esc(b.error==="target"?L.recBackupNoTarget+(b.next_try?" "+dt(b.next_try,{weekday:"short",hour:"2-digit",minute:"2-digit"}):""):L.recBackupErr)}</span>`:""}</small></div>`}
  h+=`<div class="sec">${esc(L.recTl)}</div>`;
- h+=d.timelapse.length?d.timelapse.filter(t=>isName(t.name)).map(t=>{const hm={hour:"2-digit",minute:"2-digit"},t0=t.start||t.end;
-   const when=dt(t0,{weekday:"short",day:"numeric",month:"numeric"})+" "+dt(t0,hm)+(t.start&&t.has_end?"–"+dt(t.end,hm):"");
-   return `<div class="rg tl" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+when)}">${t.thumb&&isName(t.thumb)?`<img loading="lazy" alt="" src="api/rec/tlthumb/${esc(t.thumb)}">`:`<div class="noimg"></div>`}
-   <div>${t.job?`<b>${esc(t.job)}</b><br><small class="auto">${esc(when)}</small>`:`<b>${esc(when)}</b>`}<br><small class="auto">${esc(mb(t.size))}</small>
-   <div class="gact"><a href="#">▶ ${esc(L.recPlay)}</a></div></div></div>`}).join("")
-   :`<div class="auto"><small>${esc(L.recNoTl)}</small></div>`;
+ h+=d.timelapse.length?`<div id="tlbox"></div>`:`<div class="auto"><small>${esc(L.recNoTl)}</small></div>`;
  h+=`<div class="sec" style="margin-top:16px">${esc(L.recFull)}</div><div class="auto">${esc(info)}</div>`;
  if(!d.groups.length)h+=`<div class="auto">${esc(L.recNone)}</div>`;
  d.groups.forEach((g,i)=>{const mins=Math.max(1,Math.round((g.end-g.start)/60));
@@ -1468,9 +1466,25 @@ async function loadRecs(){const box=$("recs");box.innerHTML=`<div class="auto">$
    <div class="gact"><a href="#" data-all="${i}">▶ ${esc(L.recPlayAll)}</a></div></div></div>
    <div class="parts" id="parts${i}">${g.files.filter(f=>isName(f.name)).map((f,k)=>`<div><span>${esc(L.recPart)} ${k+1} · ${esc(L.recUntil)} ${esc(dt(f.end,{hour:"2-digit",minute:"2-digit"}))} · ${esc(mb(f.size))}</span>
     <span><a href="#" data-gi="${i}" data-k="${k}">▶ ${esc(L.recPlay)}</a></span></div>`).join("")}</div>`});
- box.innerHTML=h}
+ box.innerHTML=h;tlPage=0;renderTl()}
+const TLN=5;let tlPage=0;
+function tlRow(t){const hm={hour:"2-digit",minute:"2-digit"},t0=t.start||t.end;
+ const when=dt(t0,{weekday:"short",day:"numeric",month:"numeric"})+" "+dt(t0,hm)+(t.start&&t.has_end?"–"+dt(t.end,hm):"");
+ return `<div class="rg tl" data-play="api/rec/tl/${esc(t.name)}" data-name="${esc(L.recTl+" · "+(t.job?t.job+" · ":"")+when)}">${t.thumb&&isName(t.thumb)?`<img loading="lazy" alt="" src="api/rec/tlthumb/${esc(t.thumb)}">`:`<div class="noimg"></div>`}
+ <div>${t.job?`<b>${esc(t.job)}</b><br><small class="auto">${esc(when)}</small>`:`<b>${esc(when)}</b>`}<br><small class="auto">${esc(mb(t.size))}</small>
+ <div class="gact"><a href="#">▶ ${esc(L.recPlay)}</a></div></div></div>`}
+function renderTl(){const box=$("tlbox");if(!box||!recData)return;const all=recData.timelapse.filter(t=>isName(t.name)),n=all.length,pages=Math.ceil(n/TLN);
+ tlPage=Math.max(0,Math.min(tlPage,pages-1));const a=tlPage*TLN,b=Math.min(n,a+TLN);
+ box.innerHTML=all.slice(a,b).map(tlRow).join("")+(n>TLN?`<div class="tlnav"><button data-tl="prev" ${tlPage?"":"disabled"}>◀ ${esc(L.tlNewer)}</button>
+  <span class="auto">${a+1}–${b} ${esc(L.tlOf)} ${n}</span><button data-tl="next" ${tlPage<pages-1?"":"disabled"}>${esc(L.tlOlder)} ▶</button>
+  <button data-tl="all">${esc(L.tlAll)}</button></div>`:"")}
+function openTlAll(){$("tlallList").innerHTML=recData.timelapse.filter(t=>isName(t.name)).map(tlRow).join("");$("tlall").style.display="flex"}
+const closeTlAll=()=>{$("tlall").style.display="none";$("tlallList").innerHTML=""};
+$("tlall").addEventListener("click",ev=>{if(ev.target.id==="tlall"||ev.target.id==="tlclose"){closeTlAll();return}
+ const r=ev.target.closest("[data-play]");if(r){ev.preventDefault();playParts([{src:r.dataset.play,dur:60,real:false}],r.dataset.name,0)}});
 $("btnRec").onclick=loadRecs;
 $("recs").addEventListener("click",ev=>{
+ const nav=ev.target.closest("button[data-tl]");if(nav){const k=nav.dataset.tl;if(k==="all")openTlAll();else{tlPage+=k==="next"?1:-1;renderTl()}return}
  const all=ev.target.closest("a[data-all]");if(all){ev.preventDefault();playGroup(+all.dataset.all,0);return}
  const part=ev.target.closest("a[data-gi]");if(part){ev.preventDefault();playGroup(+part.dataset.gi,+part.dataset.k);return}
  const a=ev.target.closest("[data-play]");if(a){ev.preventDefault();playParts([{src:a.dataset.play,dur:60,real:false}],a.dataset.name,0);return}
@@ -1478,7 +1492,7 @@ $("recs").addEventListener("click",ev=>{
  const g=ev.target.closest(".rg");if(g)$("parts"+g.dataset.i).classList.toggle("open")});
 const closeP=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});V().forEach(v=>{v.pause();v.removeAttribute("src");v.dataset.i="";v.load()});$("player").style.display="none"};
 $("pclose").onclick=closeP;$("player").addEventListener("click",ev=>{if(ev.target.id==="player")closeP()});
-document.addEventListener("keydown",ev=>{if($("player").style.display==="none")return;
+document.addEventListener("keydown",ev=>{if($("player").style.display==="none"){if(ev.key==="Escape"&&$("tlall").style.display!=="none")closeTlAll();return}
  if(ev.key==="Escape")closeP();else if(ev.key===" "&&ev.target.tagName!=="INPUT"&&ev.target.tagName!=="SELECT"){ev.preventDefault();$("pplay").click()}});
 $("trays").addEventListener("click",async ev=>{const b=ev.target.closest("button.rst");if(!b||!confirm(L.rstQ))return;b.disabled=true;
  try{const r=await fetch(`api/remain/reset/${n0(b.dataset.ams)}/${n0(b.dataset.slot)}?lang=${lang}`,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
