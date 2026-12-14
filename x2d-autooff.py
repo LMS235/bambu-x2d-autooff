@@ -815,7 +815,7 @@ class RemainCache:
         if self.path and self.path.exists():
             try:
                 self.data = {k: v for k, v in json.loads(self.path.read_text(encoding="utf-8")).items()
-                             if isinstance(v, dict) and isinstance(v.get("remain"), int)}
+                             if isinstance(v, dict) and isinstance(v.get("remain"), int) and v["remain"] >= 1}
             except Exception as e:
                 log(f"[Restwerte] Datei unlesbar ({e}) – fange neu an.")
 
@@ -826,7 +826,9 @@ class RemainCache:
 
     @staticmethod
     def _valid(r):
-        return isinstance(r, int) and 0 <= r <= 100
+        # 0 meldet das AMS auch, wenn es den Rest gerade nicht kennt (z. B. beim Hochfahren) –
+        # das ist kein Messwert. Eine wirklich leere Spule merkt der Drucker ohnehin selbst.
+        return isinstance(r, int) and 1 <= r <= 100
 
     def update(self, trays):
         changed = False
@@ -1397,7 +1399,7 @@ function render(d){
  $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><span style="text-align:right">${esc(b)}</span></div>`).join("")
   +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div class="pills">${pills}</div></div>`:"");
  $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
- const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=0&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r}&nbsp;%</small>${t.remain_cached&&t.ams!=null?`<button class="rst" data-ams="${n0(t.ams)}" data-slot="${n0(t.slot)}" title="${esc(L.rstT)}">${esc(L.rst)}</button>`:""}`:""}</div>`};
+ const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=1&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r}&nbsp;%</small>${t.remain_cached&&t.ams!=null?`<button class="rst" data-ams="${n0(t.ams)}" data-slot="${n0(t.slot)}" title="${esc(L.rstT)}">${esc(L.rst)}</button>`:""}`:""}</div>`};
  // Markierung je Düse: L/R = in dieser Düse geladen, grüner Rahmen = druckt gerade (nur während eines Drucks)
  const marks=(src,ams,slot)=>{const ls=(s.loaded||[]).filter(l=>l.src===src&&l.slot===slot&&(src==="ext"||l.ams===ams));
   return {badge:ls.map(l=>side(l.ext_id)).filter(Boolean).sort().join(" "),on:active&&ls.some(l=>l.ext_id===s.active_extruder)}};
