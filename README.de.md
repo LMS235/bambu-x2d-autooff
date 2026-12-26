@@ -2,9 +2,12 @@
 
 Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
 
-- **Live-Webinterface** (Deutsch/Englisch, hell/dunkel) – Fortschritt, „Fertig um“, Temperaturen, Düsen, AMS und externe Spule, Druckermeldungen – mit **Ein/Aus-Schalter** für die Steckdose
-- **Sicheres automatisches Abschalten** über eine **Tasmota-Steckdose** nach dem Druck – erst wenn der Drucker abgekühlt ist und wirklich nichts mehr tut, nie während eines Firmware-Updates oder einer AMS-Trocknung
-- Optionale **Pushover-Benachrichtigungen** bei fertigen, abgebrochenen oder pausierten Drucken
+- **Sicheres automatisches Abschalten** über eine **Tasmota-Steckdose** nach dem Druck – erst wenn der Drucker abgekühlt ist und wirklich nichts mehr tut, nie während eines Firmware-Updates oder einer AMS-Trocknung; „Nach diesem Druck anlassen“ setzt es einmal aus
+- **Live-Webinterface** (Deutsch/Englisch, hell/dunkel) – Fortschritt, „Fertig um“, Temperaturen, Düsen, AMS mit Trocknung und Restmenge, externe Spule, Druckermeldungen im Klartext – mit **Ein/Aus-Schalter** für die Steckdose
+- **Filament-Datenbank** – jede Spule, die der Drucker je gesehen hat (mit oder ohne Chip), Rest in Gramm mit Ampel, Verbrauch pro Druck in Gramm und Metern direkt aus der Druckdatei, Statistik pro Monat und Jahr
+- **Zeitraffer und Kamera-Aufnahmen** vom USB-Stick des Druckers – im Browser ansehen, ein ganzer Druck als ein Video, mit Modellnamen; alte volle Aufnahmen werden automatisch aufgeräumt
+- **NAS-Backup** von Zeitraffern und Druckdateien, auch wenn das NAS nachts schläft
+- Optionale **Pushover-Benachrichtigungen** bei fertigen, abgebrochenen oder pausierten Drucken – mit dem Grund im Klartext
 
 🇬🇧 [English version](README.md)
 

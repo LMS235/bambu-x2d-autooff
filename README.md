@@ -2,9 +2,12 @@
 
 Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
 
-- **Live web dashboard** (German/English, light/dark) – progress, ETA, temperatures, nozzles, AMS and external spool, printer errors – with a smart-plug **on/off switch**
-- **Safe automatic power-off** via a **Tasmota smart plug** after printing – only once the printer has cooled down and is really idle, never during firmware updates or AMS drying
-- Optional **Pushover notifications** for finished, failed or paused prints
+- **Safe automatic power-off** via a **Tasmota smart plug** after printing – only once the printer has cooled down and is really idle, never during firmware updates or AMS drying; *keep on after this print* skips it once
+- **Live web dashboard** (German/English, light/dark) – progress, ETA, temperatures, nozzles, AMS with drying status and remaining filament, external spool, printer messages in plain language – with a smart-plug **on/off switch**
+- **Filament database** – every spool the printer has ever seen (with or without RFID chip), remaining grams with a traffic light, usage per print in grams and metres straight from the print file, statistics per month and year
+- **Timelapses and camera recordings** from the printer's USB stick – watch them in the browser, a whole print as one video, named after the model; old full recordings are cleaned up automatically
+- **NAS backup** of timelapses and print files, robust against a NAS that sleeps at night
+- Optional **Pushover notifications** for finished, failed or paused prints – with the reason in plain language
 
 🇩🇪 [Deutsche Version](README.de.md)
 
