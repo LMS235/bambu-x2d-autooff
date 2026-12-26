@@ -1251,7 +1251,11 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 4px}.bars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;position:relative}
 .bars span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}.bars b{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px;font-weight:400;color:var(--mut)}
 .kv{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}
-.rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec,#btnFil,.hidebtn{padding:5px 12px;font-size:14px}
+.rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec,#btnFil,.hidebtn,.btnlink{padding:5px 12px;font-size:14px}
+.btnlink{display:inline-block;border:1px solid var(--line);border-radius:8px;color:var(--fg);text-decoration:none;background:var(--card)}.btnlink:hover{border-color:var(--acc)}
+.filmode .card:not(#filcard){display:none!important}.filmode .dashonly{display:none}.filmode #filcard{display:block!important}.filmode main{max-width:1000px}
+.ftools{display:flex;gap:8px;margin:6px 0 4px}.ftools input{flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:15px}
+.ftools select{padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .rg{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.rg:first-child{border-top:0}
 .rg img,.rg .noimg{width:96px;height:54px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
 .rg .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:10px;font-size:11px}
@@ -1298,7 +1302,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 <div class="card"><div class="auto" style="margin-bottom:6px" data-t="details">Details</div><div id="details"></div></div>
 <div class="card"><div class="auto" id="amsinfo" style="margin-bottom:8px">AMS</div><div class="trays" id="trays"></div>
 <div id="extbox" style="display:none"><div class="auto" style="margin:14px 0 8px" data-t="extspool">Externe Spule</div><div class="trays" id="ext"></div></div></div>
-<div class="card" id="filcard" style="display:none"><div class="rechead"><span class="auto" data-t="fil">Filament</span><span><button id="btnFilHide" class="hidebtn" data-t="collapse" style="display:none">Einklappen</button> <button id="btnFil" data-t="recShow">Anzeigen</button></span></div><div id="fil"></div></div>
+<div class="card" id="filcard" style="display:none"><div class="rechead"><span class="auto" data-t="fil">Filament</span><span class="dashonly"><a id="filOpen" class="btnlink" href="filament" target="_blank" rel="noopener" data-t="filOpen">Öffnen ↗</a></span><span style="display:none"><button id="btnFilHide"></button><button id="btnFil"></button></span></div><div class="msg" id="filmsg"></div><div id="fil"></div></div>
 <div class="card" id="reccard" style="display:none"><div class="rechead"><span class="auto" data-t="recs">Aufnahmen</span><span><button id="btnRecHide" class="hidebtn" data-t="collapse" style="display:none">Einklappen</button> <button id="btnRec" data-t="recShow">Anzeigen</button></span></div><div id="recs"></div></div>
 <div id="tlall" style="display:none"><div class="tlbox2"><div class="rechead"><b data-t="tlAllT">Alle Zeitraffer</b><button id="tlclose">✕</button></div>
 <input type="search" id="tlq" autocomplete="off"><div class="auto" id="tlcount"></div><div id="tlallList"></div></div></div>
@@ -1317,7 +1321,8 @@ const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",collapse:"Einklappen",slot:"Fach",fil:"Filament",filNow:"Im Drucker",filStock:"Bestand",filStats:"Statistik",filShelf:"Regal",filEmptyN:"leere Spulen ausgetragen",
-  filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filNewRoll:"Neue Rolle eintragen",filNewRoll2:"Neue Rolle",filSize:"Rollengröße",filEmptyList:"Leere Rollen",filUsedSp:"verbraucht",filEmptied:"ausgetragen",filRestore:"zurückholen",filNewQ:"Gewicht der neuen Rolle in Gramm:",
+  filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filOpen:"Öffnen ↗",filRolls:"Rollen",filLow:"unter 50 %",filSearch:"Suchen: Material, Farbe, Fach …",filSortSlot:"nach Ort",filSortLow:"wenig Rest zuerst",filSortHigh:"viel Rest zuerst",filSortName:"nach Name",
+  filNewRoll:"Neue Rolle eintragen",filNewRoll2:"Neue Rolle",filSize:"Rollengröße",filEmptyList:"Leere Rollen",filUsedSp:"verbraucht",filEmptied:"ausgetragen",filRestore:"zurückholen",filNewQ:"Gewicht der neuen Rolle in Gramm:",
   filRemainQ:"Restmenge in Gramm:",filEdit:"Rest ändern",filEmpty:"leer",filEmptyQ:"Diese Spule als leer austragen?",filCalcT:"mitgerechnet aus den Druckdateien",
   filSlotEmpty:"leer",filExt:"Extern",filSeen:"zuletzt gesehen",filNone:"Noch keine Spulen erfasst.",filPrints:"Drucke",filOk:"fertig",filFail:"abgebrochen",
   filHours:"Druckzeit",filUsed:"Verbrauch gesamt",filMonth:"Verbrauch pro Monat",filDay:"Verbrauch pro Tag",filAll:"Gesamt",filByMat:"Nach Material",filByCol:"Nach Farbe",filRecent:"Letzte Drucke",
@@ -1340,7 +1345,8 @@ const I={
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",collapse:"Collapse",slot:"slot",fil:"Filament",filNow:"In the printer",filStock:"Stock",filStats:"Statistics",filShelf:"Shelf",filEmptyN:"empty spools removed",
-  filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filNewRoll:"Register new roll",filNewRoll2:"New roll",filSize:"Roll size",filEmptyList:"Empty rolls",filUsedSp:"used",filEmptied:"removed",filRestore:"restore",filNewQ:"Weight of the new roll in grams:",
+  filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filOpen:"Open ↗",filRolls:"rolls",filLow:"below 50 %",filSearch:"Search: material, colour, slot …",filSortSlot:"by location",filSortLow:"least left first",filSortHigh:"most left first",filSortName:"by name",
+  filNewRoll:"Register new roll",filNewRoll2:"New roll",filSize:"Roll size",filEmptyList:"Empty rolls",filUsedSp:"used",filEmptied:"removed",filRestore:"restore",filNewQ:"Weight of the new roll in grams:",
   filRemainQ:"Remaining amount in grams:",filEdit:"Edit amount",filEmpty:"empty",filEmptyQ:"Mark this spool as empty?",filCalcT:"calculated from the print files",
   filSlotEmpty:"empty",filExt:"External",filSeen:"last seen",filNone:"No spools recorded yet.",filPrints:"Prints",filOk:"finished",filFail:"cancelled",
   filHours:"Print time",filUsed:"Total used",filMonth:"Usage per month",filDay:"Usage per day",filAll:"All time",filByMat:"By material",filByCol:"By colour",filRecent:"Recent prints",
@@ -1539,14 +1545,25 @@ $("btnRecHide").onclick=()=>{$("recs").innerHTML="";$("btnRecHide").style.displa
 let filData=null,filPeriod="all";
 const kg=g=>g==null?"–":(g>=1000?(g/1000).toLocaleString(L.loc,{maximumFractionDigits:2})+" kg":Math.round(g)+" g");
 const slotLabel=k=>{if(!k)return L.filShelf;const m=/^A(\d+)-(\d+)$/.exec(k);return m?`AMS ${+m[1]+1} · ${L.slot||"Fach"} ${+m[2]+1}`:L.filExt};
-async function loadFil(){const box=$("fil");box.innerHTML=`<div class="auto">…</div>`;$("btnFil").textContent=L.recReload;
- try{filData=await (await fetch(`api/filament?lang=${lang}&p=${encodeURIComponent(filPeriod)}&tz=${-new Date().getTimezoneOffset()}`)).json()}catch(e){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(String(e))}</div>`;return}
- const d=filData,byId={};d.spools.forEach(sp=>byId[sp.id]=sp);
- const dot=c=>`<div class="chip" style="background:${c?"#"+col(c):"transparent"}"></div>`;
- const lbl=(m,n)=>{m=m||"";n=n||"";return n&&n.toUpperCase().startsWith(m.toUpperCase())?n:(m+(n?" "+n:""))};
- const pc=sp=>sp.remain_g!=null&&sp.weight_g?Math.round(100*sp.remain_g/sp.weight_g):null;
+const FILMODE=/\/filament\/?$/.test(location.pathname);
+let filQ="",filSort="slot";
+async function fetchFil(){filData=await (await fetch(`api/filament?lang=${lang}&p=${encodeURIComponent(filPeriod)}&tz=${-new Date().getTimezoneOffset()}`)).json()}
+async function loadFil(){const box=$("fil");if(!filData)box.innerHTML=`<div class="auto">…</div>`;
+ try{await fetchFil()}catch(e){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(String(e))}</div>`;return}
+ FILMODE?renderFil():renderFilSummary()}
+const dot=c=>`<div class="chip" style="background:${c?"#"+col(c):"transparent"}"></div>`;
+const lbl=(m,n)=>{m=m||"";n=n||"";return n&&n.toUpperCase().startsWith(m.toUpperCase())?n:(m+(n?" "+n:""))};
+const pc=sp=>sp.remain_g!=null&&sp.weight_g?Math.round(100*sp.remain_g/sp.weight_g):null;
+const amp=sp=>{const p=pc(sp);if(p==null)return"";const c=p>50?"g":p>25?"y":"r";return `<span class="amp ${c}" title="${p} %"></span>`};
+function renderFilSummary(){const d=filData,live=d.spools.filter(sp=>sp.status!=="empty");
+ const tot=live.reduce((a,sp)=>a+(sp.remain_g||0),0),low=live.filter(sp=>pc(sp)!=null&&pc(sp)<=50).sort((a,b)=>pc(a)-pc(b));
+ let h=`<div class="kv"><span>${n0(live.length)} ${esc(L.filRolls)} · ${esc(kg(tot))}</span><span>${low.length?n0(low.length)+" "+esc(L.filLow):""}</span></div>`;
+ low.slice(0,6).forEach(sp=>{h+=`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b><br><small>~${esc(kg(sp.remain_g))} (${pc(sp)} %) · ${esc(slotLabel(sp.slot))}</small></div>${amp(sp)}</div>`});
+ if(low.length>6)h+=`<div class="auto"><small>+${n0(low.length-6)}</small></div>`;
+ $("fil").innerHTML=h}
+function renderFil(){const box=$("fil"),d=filData,byId={};d.spools.forEach(sp=>byId[sp.id]=sp);
+
  const amt=sp=>sp.remain_g==null?"–":`~${kg(sp.remain_g)}${pc(sp)!=null?` (${pc(sp)} %)`:""}`;
- const amp=sp=>{const p=pc(sp);if(p==null)return"";const c=p>50?"g":p>25?"y":"r";return `<span class="amp ${c}" title="${p} %"></span>`};
  const SIZES=[250,500,750,1000];
  const sizeSel=(attr,cur)=>`<select ${attr}>${(SIZES.includes(cur)||!cur?SIZES:[...SIZES,cur].sort((a,b)=>a-b)).map(g=>`<option value="${g}" ${g===(cur||1000)?"selected":""}>${g} g</option>`).join("")}</select>`;
  let h=`<div class="sec">${esc(L.filNow)}</div>`;
@@ -1554,9 +1571,16 @@ async function loadFil(){const box=$("fil");box.innerHTML=`<div class="auto">…
   h+=`<div class="fl">${dot(sl.type?sl.color:"")}<div class="grow"><b>${esc(slotLabel(sl.key))}</b> · ${esc(sl.type?lbl(sl.type,sl.name):L.filSlotEmpty)}<br>
    <small>${sp?esc(amt(sp))+(sl.chip?" · "+esc(L.filChip):""):esc(sl.type?(sl.chip?L.filChip:L.filNoRoll):"")}</small></div>
    ${sp?amp(sp):""}${sl.type&&!sl.chip?`<span class="nr">${sizeSel(`data-fsize-new="${esc(sl.key)}"`,1000)}<button data-fnew="${esc(sl.key)}">${esc(sp?L.filNewRoll2:L.filNewRoll)}</button></span>`:""}</div>`});
- const live=d.spools.filter(sp=>sp.status!=="empty");
- h+=`<div class="sec" style="margin-top:16px">${esc(L.filStock)}</div>`;
- if(!live.length)h+=`<div class="auto">${esc(L.filNone)}</div>`;
+ const all=d.spools.filter(sp=>sp.status!=="empty"),words=filQ.toLowerCase().split(/\s+/).filter(Boolean);
+ const txt=sp=>[lbl(sp.material,sp.name),sp.material,sp.color?"#"+sp.color:"",slotLabel(sp.slot),sp.chip?"":L.filNoRoll].join(" ").toLowerCase();
+ const live=all.filter(sp=>words.every(w=>txt(sp).includes(w)));
+ const so={slot:(a,b)=>(a.slot==null)-(b.slot==null)||String(a.slot||"").localeCompare(String(b.slot||""))||(b.last_seen-a.last_seen),
+   low:(a,b)=>(pc(a)??999)-(pc(b)??999),high:(a,b)=>(pc(b)??-1)-(pc(a)??-1),name:(a,b)=>lbl(a.material,a.name).localeCompare(lbl(b.material,b.name))||String(a.color).localeCompare(String(b.color))};
+ live.sort(so[filSort]||so.slot);
+ h+=`<div class="sec rechead" style="margin-top:16px"><span>${esc(L.filStock)} <small class="auto">${words.length?n0(live.length)+" "+esc(L.tlOf)+" ":""}${n0(all.length)}</small></span></div>
+  <div class="ftools"><input type="search" id="filq" value="${esc(filQ)}" placeholder="${esc(L.filSearch)}" autocomplete="off">
+  <select id="filsort">${[["slot",L.filSortSlot],["low",L.filSortLow],["high",L.filSortHigh],["name",L.filSortName]].map(([v,t])=>`<option value="${v}" ${v===filSort?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
+ if(!live.length)h+=`<div class="auto">${esc(all.length?L.tlNone:L.filNone)}</div>`;
  live.forEach(sp=>{h+=`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b>${sp.chip?"":" <small>("+esc(L.filNoRoll.split(" – ")[0])+")</small>"}<br>
    <small>${esc(amt(sp))} · ${esc(slotLabel(sp.slot))} · ${esc(L.filSeen)} ${esc(dt(sp.last_seen,{day:"numeric",month:"numeric",year:"2-digit"}))}</small></div>
    ${amp(sp)}${sizeSel(`data-fsize="${n0(sp.id)}" title="${esc(L.filSize)}"`,Math.round(sp.weight_g||0))}<button data-fedit="${n0(sp.id)}">${esc(L.filEdit)}</button><button data-fempty="${n0(sp.id)}">${esc(L.filEmpty)}</button></div>`});
@@ -1579,13 +1603,17 @@ async function loadFil(){const box=$("fil");box.innerHTML=`<div class="auto">…
  if(d.materials.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByMat)}</div>`+d.materials.map(m=>`<div class="kv"><span>${esc(m.material||"?")}</span><span>${esc(kg(m.g))}</span></div>`).join("")}
  if(d.colors.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByCol)}</div>`+d.colors.map(c=>`<div class="fl" style="padding:4px 0">${dot(c.color)}<div class="grow">${esc(c.material||"?")} <small>#${esc(c.color||"")}</small></div><span>${esc(kg(c.g))}</span></div>`).join("")}
  if(d.recent.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filRecent)}</div>`+d.recent.map(r=>`<div class="kv"><span>${esc(r.job||"?")} <small class="auto">${esc(dt(r.start,{day:"numeric",month:"numeric"}))}${r.result==="failed"?" · "+esc(L.filFail)+" "+n0(r.progress||0)+" %":""}</small></span><span title="${esc(r.source==="file"?L.filSrcFile:r.source==="ams"?L.filSrcAms:"")}">${r.grams!=null?esc(kg(r.grams)):"…"}</span></div>`).join("")}
- box.innerHTML=h}
+ const foc=document.activeElement&&document.activeElement.id==="filq",pos=foc?document.activeElement.selectionStart:0;
+ box.innerHTML=h;if(foc){const q=$("filq");q.focus();q.setSelectionRange(pos,pos)}}
+let filqT=null;
+$("fil").addEventListener("input",ev=>{if(ev.target.id==="filq"){filQ=ev.target.value;clearTimeout(filqT);filqT=setTimeout(renderFil,150)}});
 $("btnFil").onclick=()=>{$("btnFilHide").style.display="";loadFil()};
 $("btnFilHide").onclick=()=>{$("fil").innerHTML="";$("btnFilHide").style.display="none";$("btnFil").textContent=L.recShow};
 $("fil").addEventListener("change",ev=>{if(ev.target.id==="filper"){filPeriod=ev.target.value;loadFil();return}
+ if(ev.target.id==="filsort"){filSort=ev.target.value;renderFil();return}
  const sel=ev.target.closest("select[data-fsize]");if(sel)filPost(`api/filament/size/${n0(sel.dataset.fsize)}?g=${n0(sel.value)}`)});
-async function filPost(url){try{const r=await fetch(url+(url.includes("?")?"&":"?")+"lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
-  $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}loadFil()}
+async function filPost(url){const m=$("filmsg");try{const r=await fetch(url+(url.includes("?")?"&":"?")+"lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
+  m.className="msg "+(d.ok?"ok":"err");m.textContent=d.message}catch(e){m.className="msg err";m.textContent=L.error+": "+e}loadFil()}
 $("fil").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;
  if(b.dataset.fnew){const sel=b.parentElement.querySelector("select");filPost(`api/filament/new/${encodeURIComponent(b.dataset.fnew)}?g=${n0(sel?sel.value:1000)}`)}
  else if(b.dataset.frestore){filPost(`api/filament/restore/${n0(b.dataset.frestore)}`)}
@@ -1616,6 +1644,8 @@ $("refresh").onclick=async()=>{const b=$("refresh");if(b.classList.contains("spi
  try{await fetch("api/refresh",{method:"POST",headers:{"X-Requested-With":"x2d"}})}catch(e){}
  await new Promise(r=>setTimeout(r,1200));await load();b.classList.remove("spin")};
 setTheme(theme);setLang(lang);setInterval(load,5000);
+if(FILMODE){document.body.classList.add("filmode");document.title="X2D · Filament";loadFil();setInterval(()=>{if(document.activeElement&&document.activeElement.id==="filq")return;loadFil()},60000)}
+else{setTimeout(loadFil,1500);setInterval(loadFil,300000)}
 </script></body></html>"""
 
 
@@ -2925,7 +2955,7 @@ def start_web(ctrl, port):
 
         def do_GET(self):
             path, lang = self._route()
-            if path in ("/", "/index.html"):
+            if path in ("/", "/index.html", "/filament"):
                 self._send(200, WEB_PAGE, "text/html")
             elif path == "/api/status":
                 self._json(200, ctrl.status(lang))
