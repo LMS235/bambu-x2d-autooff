@@ -1326,7 +1326,7 @@ const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",collapse:"Einklappen",slot:"Fach",fil:"Filament",filNow:"Im Drucker",filStock:"Bestand",filStats:"Statistik",filShelf:"Regal",filEmptyN:"leere Spulen ausgetragen",
-  filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filOpen:"Öffnen ↗",filRolls:"Rollen",filLow:"unter 50 %",filSearch:"Suchen: Material, Farbe, Fach …",filSortSlot:"nach Ort",filSortLow:"wenig Rest zuerst",filSortHigh:"viel Rest zuerst",filSortName:"nach Name",
+  filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filOpen:"Öffnen ↗",filRolls:"Rollen",filWorst:"am wenigsten",filLow:"unter 50 %",filSearch:"Suchen: Material, Farbe, Fach …",filSortSlot:"nach Ort",filSortLow:"wenig Rest zuerst",filSortHigh:"viel Rest zuerst",filSortName:"nach Name",
   filNewRoll:"Neue Rolle eintragen",filNewRoll2:"Neue Rolle",filSize:"Rollengröße",filEmptyList:"Leere Rollen",filUsedSp:"verbraucht",filEmptied:"ausgetragen",filRestore:"zurückholen",filNewQ:"Gewicht der neuen Rolle in Gramm:",
   filRemainQ:"Restmenge in Gramm:",filEdit:"Rest ändern",filEmpty:"leer",filEmptyQ:"Diese Spule als leer austragen?",filCalcT:"mitgerechnet aus den Druckdateien",
   filSlotEmpty:"leer",filExt:"Extern",filSeen:"zuletzt gesehen",filNone:"Noch keine Spulen erfasst.",filPrints:"Drucke",filOk:"fertig",filFail:"abgebrochen",
@@ -1350,7 +1350,7 @@ const I={
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",collapse:"Collapse",slot:"slot",fil:"Filament",filNow:"In the printer",filStock:"Stock",filStats:"Statistics",filShelf:"Shelf",filEmptyN:"empty spools removed",
-  filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filOpen:"Open ↗",filRolls:"rolls",filLow:"below 50 %",filSearch:"Search: material, colour, slot …",filSortSlot:"by location",filSortLow:"least left first",filSortHigh:"most left first",filSortName:"by name",
+  filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filOpen:"Open ↗",filRolls:"rolls",filWorst:"lowest",filLow:"below 50 %",filSearch:"Search: material, colour, slot …",filSortSlot:"by location",filSortLow:"least left first",filSortHigh:"most left first",filSortName:"by name",
   filNewRoll:"Register new roll",filNewRoll2:"New roll",filSize:"Roll size",filEmptyList:"Empty rolls",filUsedSp:"used",filEmptied:"removed",filRestore:"restore",filNewQ:"Weight of the new roll in grams:",
   filRemainQ:"Remaining amount in grams:",filEdit:"Edit amount",filEmpty:"empty",filEmptyQ:"Mark this spool as empty?",filCalcT:"calculated from the print files",
   filSlotEmpty:"empty",filExt:"External",filSeen:"last seen",filNone:"No spools recorded yet.",filPrints:"Prints",filOk:"finished",filFail:"cancelled",
@@ -1563,9 +1563,15 @@ const amp=sp=>{const p=pc(sp);if(p==null)return"";const c=p>50?"g":p>25?"y":"r";
 const left=sp=>`<span class="ampc">${sp?amp(sp):""}</span><div class="qty">${sp&&sp.remain_g!=null?`<b>${n0(Math.round(sp.remain_g))} g</b><small>${pc(sp)!=null?pc(sp)+" %":""}</small>`:"<small>–</small>"}</div>`;
 function renderFilSummary(){const d=filData,live=d.spools.filter(sp=>sp.status!=="empty");
  const tot=live.reduce((a,sp)=>a+(sp.remain_g||0),0),low=live.filter(sp=>pc(sp)!=null&&pc(sp)<=50).sort((a,b)=>pc(a)-pc(b));
- let h=`<div class="kv"><span>${n0(live.length)} ${esc(L.filRolls)} · ${esc(kg(tot))}</span><span>${low.length?n0(low.length)+" "+esc(L.filLow):""}</span></div>`;
- low.slice(0,6).forEach(sp=>{h+=`<div class="fl">${left(sp)}${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b> <small>· ${esc(slotLabel(sp.slot))}</small></div></div>`});
+ const worst=live.filter(sp=>pc(sp)!=null).sort((a,b)=>pc(a)-pc(b))[0];
+ let h=`<div class="fl" style="border-top:0">${left(worst)}<div class="grow"><b>${n0(live.length)} ${esc(L.filRolls)} · ${esc(kg(tot))}</b><br>
+  <small>${worst?esc(L.filWorst)+": "+esc(lbl(worst.material,worst.name))+" · "+esc(slotLabel(worst.slot)):""}${low.length?" · "+n0(low.length)+" "+esc(L.filLow):""}</small></div></div>`;
+ const S=d.summary||{},row=(t,x)=>x&&x.n?`<div class="kv"><span>${esc(t)}</span><span>${n0(x.n)} ${esc(L.filPrints)}${x.failed?" ("+n0(x.failed)+" "+esc(L.filFail)+")":""} · ${esc(fmtMin(Math.round((x.secs||0)/60)))} · ${esc(kg(x.grams||0))}</span></div>`:"";
+ const mn=S.month&&S.month.k?new Date(+S.month.k.slice(0,4),+S.month.k.slice(5,7)-1,1).toLocaleDateString(L.loc,{month:"long"}):"";
+ const stats=row(mn,S.month)+row(S.year&&S.year.k||"",S.year)+row(L.filAll,S.all);
+ low.filter(sp=>sp!==worst).slice(0,5).forEach(sp=>{h+=`<div class="fl">${left(sp)}${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b> <small>· ${esc(slotLabel(sp.slot))}</small></div></div>`});
  if(low.length>6)h+=`<div class="auto"><small>+${n0(low.length-6)}</small></div>`;
+ if(stats)h+=`<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)">${stats}</div>`;
  $("fil").innerHTML=h}
 function renderFil(){const box=$("fil"),d=filData,byId={};d.spools.forEach(sp=>byId[sp.id]=sp);
 
@@ -2721,8 +2727,16 @@ class FilamentDB:
                                         "WHERE end IS NOT NULL ORDER BY y DESC", (mod,))]
             months = [r["m"] for r in q("SELECT DISTINCT strftime('%Y-%m', start, 'unixepoch', ?) m FROM prints "
                                          "WHERE end IS NOT NULL ORDER BY m DESC", (mod,))]
+            summ = {}
+            for name, f in (("month", "%Y-%m"), ("year", "%Y")):
+                summ[name] = q("SELECT strftime(?, 'now', ?) k, COUNT(*) n, SUM(result='failed') failed, "
+                               "SUM(end-start) secs, SUM(grams) grams FROM prints WHERE end IS NOT NULL "
+                               "AND strftime(?, start, 'unixepoch', ?) = strftime(?, 'now', ?)",
+                               (f, mod, f, mod, f, mod))[0]
+            summ["all"] = q("SELECT COUNT(*) n, SUM(result='failed') failed, SUM(end-start) secs, SUM(grams) grams "
+                            "FROM prints WHERE end IS NOT NULL")[0]
         return {"spools": spools, "prints": prints, "chart": chart, "materials": materials, "colors": colors,
-                "recent": recent, "period": period, "years": years, "months": months}
+                "recent": recent, "period": period, "years": years, "months": months, "summary": summ}
 
     def backup_to(self, target):
         """Saubere Kopie der Datenbank (auch während sie benutzt wird)."""
