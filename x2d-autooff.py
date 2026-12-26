@@ -181,6 +181,11 @@ MSG = {
                        "en": "Remaining value for AMS {ams} slot {slot} reset – the printer's value applies again."},
     "remain_nores":   {"de": "Für dieses Fach ist nichts gespeichert (keine Bambu-Spule erkannt).",
                        "en": "Nothing stored for this slot (no Bambu spool detected)."},
+    "fil_new":        {"de": "Neue Rolle eingetragen.", "en": "New roll registered."},
+    "fil_empty":      {"de": "Spule als leer ausgetragen.", "en": "Spool marked as empty."},
+    "fil_remain":     {"de": "Restmenge geändert.", "en": "Remaining amount changed."},
+    "fil_bad":        {"de": "Das ging nicht (Fach leer, Chip-Spule oder ungültige Menge).",
+                       "en": "That didn't work (empty slot, chip spool or invalid amount)."},
     "keep_nojob":     {"de": "Kein Druck überwacht – es gibt nichts auszusetzen.",
                        "en": "No print watched – nothing to skip."},
     # Pushover
@@ -272,6 +277,13 @@ def fan_pct(value):
     """Bambu meldet Lüfter in Stufen 0–15 -> Prozent (auf 10 gerundet)."""
     v = to_int(value)
     return None if v is None else int(round(v / 15 * 10) * 10)
+
+
+def to_float(value, default=None):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def to_int(value, default=None):
@@ -630,6 +642,8 @@ class Printer:
                         "remain": t.get("remain"),
                         "uuid": t.get("tray_uuid") or "",
                         "idx": t.get("tray_info_idx") or "",
+                        "weight": t.get("tray_weight"),
+                        "code": t.get("tray_id_name") or "",
                     })
             ext = []
             for v in p.get("vir_slot", []) or []:
@@ -1228,6 +1242,11 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .pills{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:8px}
 .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
 .pill.on{border-color:var(--acc);color:var(--acc)}.pill.off{color:var(--mut)}
+.fl{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.fl .chip{width:20px;height:20px;margin:0;flex:none;box-shadow:inset 0 0 0 1px var(--line)}
+.fl .grow{flex:1;min-width:0}.fl small{color:var(--mut)}.fl button{padding:3px 9px;font-size:12px;margin-left:4px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 4px}.bars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.bars span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}.bars b{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px;font-weight:400;color:var(--mut)}
+.kv{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}
 .rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec{padding:5px 12px;font-size:14px}
 .rg{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.rg:first-child{border-top:0}
 .rg img,.rg .noimg{width:96px;height:54px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
@@ -1275,6 +1294,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 <div class="card"><div class="auto" style="margin-bottom:6px" data-t="details">Details</div><div id="details"></div></div>
 <div class="card"><div class="auto" id="amsinfo" style="margin-bottom:8px">AMS</div><div class="trays" id="trays"></div>
 <div id="extbox" style="display:none"><div class="auto" style="margin:14px 0 8px" data-t="extspool">Externe Spule</div><div class="trays" id="ext"></div></div></div>
+<div class="card" id="filcard" style="display:none"><div class="rechead"><span class="auto" data-t="fil">Filament</span><button id="btnFil" data-t="recShow">Anzeigen</button></div><div id="fil"></div></div>
 <div class="card" id="reccard" style="display:none"><div class="rechead"><span class="auto" data-t="recs">Aufnahmen</span><button id="btnRec" data-t="recShow">Anzeigen</button></div><div id="recs"></div></div>
 <div id="tlall" style="display:none"><div class="tlbox2"><div class="rechead"><b data-t="tlAllT">Alle Zeitraffer</b><button id="tlclose">✕</button></div>
 <input type="search" id="tlq" autocomplete="off"><div class="auto" id="tlcount"></div><div id="tlallList"></div></div></div>
@@ -1292,7 +1312,12 @@ const col=c=>/^[0-9A-Fa-f]{6}$/.test(c||"")?c:"888888";
 const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
-  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",drying:"trocknet",left:"noch",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
+  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",slot:"Fach",fil:"Filament",filNow:"Im Drucker",filStock:"Bestand",filStats:"Statistik",filShelf:"Regal",filEmptyN:"leere Spulen ausgetragen",
+  filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filNewRoll:"Neue Rolle eintragen",filNewQ:"Gewicht der neuen Rolle in Gramm:",
+  filRemainQ:"Restmenge in Gramm:",filEdit:"Rest ändern",filEmpty:"leer",filEmptyQ:"Diese Spule als leer austragen?",filCalcT:"mitgerechnet aus den Druckdateien",
+  filSlotEmpty:"leer",filExt:"Extern",filSeen:"zuletzt gesehen",filNone:"Noch keine Spulen erfasst.",filPrints:"Drucke",filOk:"fertig",filFail:"abgebrochen",
+  filHours:"Druckzeit",filUsed:"Verbrauch gesamt",filMonth:"Verbrauch pro Monat",filByMat:"Nach Material",filByCol:"Nach Farbe",filRecent:"Letzte Drucke",
+  filSum:"Vorrat nach Material und Farbe",filSrcFile:"laut Druckdatei",filSrcAms:"laut AMS",drying:"trocknet",left:"noch",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
   recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",tlNewer:"Neuere",tlOlder:"Ältere",tlOf:"von",tlAll:"Alle anzeigen",tlAllT:"Alle Zeitraffer",tlSearch:"Suchen: Name, Datum (z. B. Brick, 05.12., Samstag)",tlNone:"Nichts gefunden.",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar (NAS aus?) – nächster Versuch",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
   recNoTl:"Keine Zeitraffer auf dem USB-Stick. Beim Senden in Bambu Studio (Symbol neben „Zeitraffer“) oder in Bambu Handy „Extern“ als Ziel wählen – ist der Stick voll, landen sie sonst intern.",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
@@ -1310,7 +1335,12 @@ const I={
   rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler",
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
-  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",drying:"drying",left:"remaining",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
+  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",slot:"slot",fil:"Filament",filNow:"In the printer",filStock:"Stock",filStats:"Statistics",filShelf:"Shelf",filEmptyN:"empty spools removed",
+  filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filNewRoll:"Register new roll",filNewQ:"Weight of the new roll in grams:",
+  filRemainQ:"Remaining amount in grams:",filEdit:"Edit amount",filEmpty:"empty",filEmptyQ:"Mark this spool as empty?",filCalcT:"calculated from the print files",
+  filSlotEmpty:"empty",filExt:"External",filSeen:"last seen",filNone:"No spools recorded yet.",filPrints:"Prints",filOk:"finished",filFail:"cancelled",
+  filHours:"Print time",filUsed:"Total used",filMonth:"Usage per month",filByMat:"By material",filByCol:"By colour",filRecent:"Recent prints",
+  filSum:"Stock by material and colour",filSrcFile:"from print file",filSrcAms:"from AMS",drying:"drying",left:"remaining",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
   recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",tlNewer:"Newer",tlOlder:"Older",tlOf:"of",tlAll:"Show all",tlAllT:"All timelapses",tlSearch:"Search: name, date (e.g. Brick, 12/05, Saturday)",tlNone:"Nothing found.",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable (NAS off?) – next try",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
   recNoTl:"No timelapses on the USB stick. When sending from Bambu Studio (icon next to “Timelapse”) or Bambu Handy, choose “External” as target – if the stick is full they go to internal storage.",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
@@ -1355,7 +1385,7 @@ function render(d){
  $("auto").textContent=L.automatic+": "+(d.auto||"–");
  const offR=d.off_reasons||[];
  if(!busy){$("btnOn").disabled=d.plug==="ON";$("btnOff").disabled=offR.length>0}
- $("reccard").style.display=d.recordings?"":"none";
+ $("reccard").style.display=d.recordings?"":"none";$("filcard").style.display=d.filament?"":"none";
  $("keepbox").style.display=(d.keep_possible&&d.plug==="ON")?"":"none";
  $("btnKeep").textContent=d.keep_on?L.keepOff:L.keep;$("btnKeep").className=d.keep_on?"sel":"";$("btnKeep").title=L.keepT;
  $("lock").textContent=(d.plug==="ON"&&offR.length)?L.locked+": "+offR.join("; "):"";
@@ -1407,7 +1437,7 @@ function render(d){
   +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div class="pills">${pills}</div></div>`:"");
  $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"")
   +(s.drying?` · ${L.drying}${s.drying.filament?" "+s.drying.filament:""}${s.drying.temp?" "+n0(s.drying.temp)+" °C":""} · ${L.left} ${fmtMin(n0(s.drying.min))}`:"");
- const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=1&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r}&nbsp;%</small>${t.remain_cached&&t.ams!=null?`<button class="rst" data-ams="${n0(t.ams)}" data-slot="${n0(t.slot)}" title="${esc(L.rstT)}">${esc(L.rst)}</button>`:""}`:""}</div>`};
+ const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=1&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r}&nbsp;%</small>${t.remain_cached&&t.ams!=null?`<button class="rst" data-ams="${n0(t.ams)}" data-slot="${n0(t.slot)}" title="${esc(L.rstT)}">${esc(L.rst)}</button>`:""}`:""}${t.spool_g!=null?`<small title="${esc(L.filCalcT)}">~${n0(t.spool_g)}&nbsp;g</small>`:""}</div>`};
  // Markierung je Düse: L/R = in dieser Düse geladen, grüner Rahmen = druckt gerade (nur während eines Drucks)
  const marks=(src,ams,slot)=>{const ls=(s.loaded||[]).filter(l=>l.src===src&&l.slot===slot&&(src==="ext"||l.ams===ams));
   return {badge:ls.map(l=>side(l.ext_id)).filter(Boolean).sort().join(" "),on:active&&ls.some(l=>l.ext_id===s.active_extruder)}};
@@ -1501,6 +1531,47 @@ const closeTlAll=()=>{$("tlall").style.display="none";$("tlallList").innerHTML="
 $("tlall").addEventListener("click",ev=>{if(ev.target.id==="tlall"||ev.target.id==="tlclose"){closeTlAll();return}
  const r=ev.target.closest("[data-play]");if(r){ev.preventDefault();playParts([{src:r.dataset.play,dur:60,real:false}],r.dataset.name,0)}});
 $("btnRec").onclick=loadRecs;
+let filData=null;
+const kg=g=>g==null?"–":(g>=1000?(g/1000).toLocaleString(L.loc,{maximumFractionDigits:2})+" kg":Math.round(g)+" g");
+const slotLabel=k=>{if(!k)return L.filShelf;const m=/^A(\d+)-(\d+)$/.exec(k);return m?`AMS ${+m[1]+1} · ${L.slot||"Fach"} ${+m[2]+1}`:L.filExt};
+async function loadFil(){const box=$("fil");box.innerHTML=`<div class="auto">…</div>`;$("btnFil").textContent=L.recReload;
+ try{filData=await (await fetch("api/filament?lang="+lang)).json()}catch(e){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(String(e))}</div>`;return}
+ const d=filData,byId={};d.spools.forEach(sp=>byId[sp.id]=sp);
+ const dot=c=>`<div class="chip" style="background:${c?"#"+col(c):"transparent"}"></div>`;
+ const lbl=(m,n)=>{m=m||"";n=n||"";return n&&n.toUpperCase().startsWith(m.toUpperCase())?n:(m+(n?" "+n:""))};
+ const amt=sp=>sp.remain_g==null?"–":`~${kg(sp.remain_g)}${sp.weight_g?` (${Math.round(100*sp.remain_g/sp.weight_g)} %)`:""}`;
+ let h=`<div class="sec">${esc(L.filNow)}</div>`;
+ d.slots.filter(sl=>sl.ams!=null||sl.type).forEach(sl=>{const sp=sl.spool?byId[sl.spool]:null;
+  h+=`<div class="fl">${dot(sl.type?sl.color:"")}<div class="grow"><b>${esc(slotLabel(sl.key))}</b> · ${esc(sl.type?lbl(sl.type,sl.name):L.filSlotEmpty)}<br>
+   <small>${sp?esc(amt(sp))+(sl.chip?" · "+esc(L.filChip):""):esc(sl.type?(sl.chip?L.filChip:L.filNoRoll):"")}</small></div>
+   ${sl.type&&!sl.chip?`<button data-fnew="${esc(sl.key)}">${esc(L.filNewRoll)}</button>`:""}</div>`});
+ const live=d.spools.filter(sp=>sp.status!=="empty"),empty=d.spools.length-live.length;
+ h+=`<div class="sec" style="margin-top:16px">${esc(L.filStock)}</div>`;
+ if(!live.length)h+=`<div class="auto">${esc(L.filNone)}</div>`;
+ live.forEach(sp=>{h+=`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b>${sp.chip?"":" <small>("+esc(L.filNoRoll.split(" – ")[0])+")</small>"}<br>
+   <small>${esc(amt(sp))} · ${esc(slotLabel(sp.slot))} · ${esc(L.filSeen)} ${esc(dt(sp.last_seen,{day:"numeric",month:"numeric",year:"2-digit"}))}</small></div>
+   <button data-fedit="${n0(sp.id)}">${esc(L.filEdit)}</button><button data-fempty="${n0(sp.id)}">${esc(L.filEmpty)}</button></div>`});
+ if(empty)h+=`<div class="auto"><small>${n0(empty)} ${esc(L.filEmptyN)}</small></div>`;
+ const sum={};live.forEach(sp=>{if(sp.remain_g==null)return;const k=(sp.material||"?")+"|"+(sp.color||"");(sum[k]=sum[k]||{m:sp.material,c:sp.color,g:0,n:0});sum[k].g+=sp.remain_g;sum[k].n++});
+ const sums=Object.values(sum).sort((a,b)=>b.g-a.g);
+ if(sums.length){h+=`<div class="sec" style="margin-top:16px">${esc(L.filSum)}</div>`;sums.forEach(x=>{h+=`<div class="fl">${dot(x.c)}<div class="grow">${esc(x.m||"?")} <small>#${esc(x.c||"")}</small></div><span>${n0(x.n)}× · ${esc(kg(x.g))}</span></div>`})}
+ const p=d.prints||{};h+=`<div class="sec" style="margin-top:16px">${esc(L.filStats)}</div>
+  <div class="kv"><span>${esc(L.filPrints)}</span><span>${n0(p.n||0)} (${n0(p.ok||0)} ${esc(L.filOk)}, ${n0(p.failed||0)} ${esc(L.filFail)})</span></div>
+  <div class="kv"><span>${esc(L.filHours)}</span><span>${esc(fmtMin(Math.round((p.secs||0)/60)))}</span></div>
+  <div class="kv"><span>${esc(L.filUsed)}</span><span>${esc(kg(p.grams||0))}</span></div>`;
+ const ms=[...d.months].reverse();if(ms.length){const mx=Math.max(...ms.map(m=>m.g||0),1);
+  h+=`<div class="auto" style="margin-top:10px">${esc(L.filMonth)}</div><div class="bars">${ms.map(m=>`<div style="height:${Math.max(2,Math.round(80*(m.g||0)/mx))}px"><b>${esc(kg(m.g))}</b><span>${esc(m.m.slice(5))}/${esc(m.m.slice(2,4))}</span></div>`).join("")}</div><div style="height:16px"></div>`}
+ if(d.materials.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByMat)}</div>`+d.materials.map(m=>`<div class="kv"><span>${esc(m.material||"?")}</span><span>${esc(kg(m.g))}</span></div>`).join("")}
+ if(d.colors.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByCol)}</div>`+d.colors.map(c=>`<div class="fl" style="padding:4px 0">${dot(c.color)}<div class="grow">${esc(c.material||"?")} <small>#${esc(c.color||"")}</small></div><span>${esc(kg(c.g))}</span></div>`).join("")}
+ if(d.recent.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filRecent)}</div>`+d.recent.map(r=>`<div class="kv"><span>${esc(r.job||"?")} <small class="auto">${esc(dt(r.start,{day:"numeric",month:"numeric"}))}${r.result==="failed"?" · "+esc(L.filFail)+" "+n0(r.progress||0)+" %":""}</small></span><span title="${esc(r.source==="file"?L.filSrcFile:r.source==="ams"?L.filSrcAms:"")}">${r.grams!=null?esc(kg(r.grams)):"…"}</span></div>`).join("")}
+ box.innerHTML=h}
+$("btnFil").onclick=loadFil;
+async function filPost(url){try{const r=await fetch(url+(url.includes("?")?"&":"?")+"lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
+  $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}loadFil()}
+$("fil").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;
+ if(b.dataset.fnew){const g=prompt(L.filNewQ,"1000");if(g&&/^\d+([.,]\d+)?$/.test(g.trim()))filPost(`api/filament/new/${encodeURIComponent(b.dataset.fnew)}?g=${encodeURIComponent(g.trim())}`)}
+ else if(b.dataset.fedit){const g=prompt(L.filRemainQ,"");if(g&&/^\d+([.,]\d+)?$/.test(g.trim()))filPost(`api/filament/remain/${n0(b.dataset.fedit)}?g=${encodeURIComponent(g.trim())}`)}
+ else if(b.dataset.fempty){if(confirm(L.filEmptyQ))filPost(`api/filament/empty/${n0(b.dataset.fempty)}`)}});
 $("recs").addEventListener("click",ev=>{
  const nav=ev.target.closest("button[data-tl]");if(nav){const k=nav.dataset.tl;if(k==="all")openTlAll();else{tlPage+=k==="next"?1:-1;renderTl()}return}
  const all=ev.target.closest("a[data-all]");if(all){ev.preventDefault();playGroup(+all.dataset.all,0);return}
@@ -2061,6 +2132,8 @@ class Backup:
         self.offline_since = None
         self._probe = None
         self.known_sends = []          # (Name, Größe, Sendezeit) aus dem Ordner Druckdateien auf dem Ziel
+        self.fdb = None                # Filament-Datenbank: einmal am Tag mitsichern
+        self._db_saved = 0.0
 
     def probe(self, timeout=60):
         """Ziel prüfen – mit Zeitlimit, denn ein ausgeschaltetes NAS kann den Zugriff
@@ -2155,6 +2228,14 @@ class Backup:
                         continue
                     n += self._copy(f"/cache/{name}", "Druckdateien",
                                     f"{self._stamp(mtime)}_{self._clean(name[:-len('.gcode.3mf')])}.gcode.3mf", key)
+            if self.fdb is not None and now - self._db_saved > 86400:
+                folder = self.dir / "Datenbank"
+                folder.mkdir(exist_ok=True)
+                part = folder / "filament.db.part"
+                self.fdb.backup_to(part)
+                os.replace(part, folder / "filament.db")
+                self._db_saved = now
+                log("[Backup] gesichert: Datenbank/filament.db")
             self.last_ok, self.last_error = time.time(), None
         except Exception as e:
             self.last_error = type(e).__name__
@@ -2195,12 +2276,360 @@ class Backup:
             log(f"[Backup] Merkliste nicht gespeichert: {e}")
 
 
+# --------------------------------------------------------------------------
+# Filament-Datenbank (SQLite): Bestand, Verbrauch pro Druck, Statistik
+# --------------------------------------------------------------------------
+import sqlite3     # noqa: E402
+import zipfile     # noqa: E402
+import io          # noqa: E402
+import xml.etree.ElementTree as ET   # noqa: E402
+
+SLOT_RE = re.compile(r"(A\d{1,2}-\d{1,2}|E\d{1,3})")
+
+
+def slot_key(t):
+    return f"A{t['ams']}-{t['slot']}" if "ams" in t else f"E{t['slot']}"
+
+
+def chip_id(uuid):
+    u = str(uuid or "").upper()
+    return u if re.fullmatch(r"[0-9A-F]{16,64}", u) and u.strip("0") else None
+
+
+def parse_slice_info(data):
+    """Aus einer .gcode.3mf: [{type, color, idx, grams}] laut Bambu Studio."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        root = ET.fromstring(z.read("Metadata/slice_info.config"))
+    out = []
+    for f in root.iter("filament"):
+        try:
+            g = float(f.get("used_g") or 0)
+        except ValueError:
+            continue
+        if g > 0:
+            out.append({"type": (f.get("type") or "").upper(), "color": (f.get("color") or "").lstrip("#").upper()[:6],
+                        "idx": f.get("tray_info_idx") or "", "grams": g})
+    return out
+
+
+class FilamentDB:
+    """Merkt sich jede Spule, die der Drucker je gesehen hat, und den Verbrauch pro Druck.
+    - Bambu-Spulen mit Chip: automatisch (Kennung, Material, Farbe, Gewicht, Rest vom AMS).
+    - Spulen ohne Chip: über "Neue Rolle eintragen" im Webinterface, danach wird mitgerechnet.
+    - Verbrauch: aus der Druckdatei (Gramm laut Bambu Studio), bei Abbruch anteilig;
+      ohne Druckdatei aus dem Rückgang des AMS-Rests (nur Chip-Spulen)."""
+
+    def __init__(self, path, rec=None):
+        self.path = str(path) if path else ":memory:"
+        self.rec = rec
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(self.path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        with self.lock, self.db:
+            self.db.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS spools(
+              id INTEGER PRIMARY KEY, uuid TEXT UNIQUE, chip INTEGER, material TEXT, name TEXT, color TEXT,
+              code TEXT, idx TEXT, weight_g REAL, remain_g REAL, remain_pct INTEGER, used_g REAL DEFAULT 0,
+              slot TEXT, status TEXT, first_seen REAL, last_seen REAL);
+            CREATE TABLE IF NOT EXISTS prints(
+              id INTEGER PRIMARY KEY, task_id TEXT, job TEXT, start REAL, end REAL, result TEXT,
+              progress INTEGER, grams REAL, source TEXT, slots TEXT, start_pct TEXT);
+            CREATE TABLE IF NOT EXISTS usage(
+              id INTEGER PRIMARY KEY, print_id INTEGER, spool_id INTEGER, material TEXT, color TEXT,
+              grams REAL, ts REAL);
+            """)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(prints)")}
+        with self.db:
+            if "plan" not in cols:        # Gramm laut Druckdatei, beim Start gelesen
+                self.db.execute("ALTER TABLE prints ADD COLUMN plan TEXT")
+            if "start_g" not in cols:     # Rest (g) der Chip-Spulen bei Druckbeginn
+                self.db.execute("ALTER TABLE prints ADD COLUMN start_g TEXT")
+        self._seen = {}          # Schreibbremse: letzter Stand je Spule
+        self.open_print = None   # (id, task_id) des laufenden Drucks
+        row = self.db.execute("SELECT id, task_id FROM prints WHERE end IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+        if row:
+            self.open_print = (row["id"], row["task_id"])
+
+    # ---- laufend aus den Druckerdaten --------------------------------------
+    def update(self, s, now=None):
+        now = now or time.time()
+        with self.lock:
+            try:
+                with self.db:
+                    self._update_spools(s, now)
+                    self._update_print(s, now)
+            except sqlite3.Error as e:
+                log(f"[Filament] Datenbankfehler: {e}")
+
+    def _update_spools(self, s, now):
+        for t in s.get("trays") or []:
+            key = slot_key(t)
+            cid = chip_id(t.get("uuid"))
+            if cid:
+                pct = t.get("remain") if isinstance(t.get("remain"), int) and 1 <= t["remain"] <= 100 else None
+                weight = to_float(t.get("weight")) or None
+                state = (key, pct, t.get("type"), t.get("color"))
+                if self._seen.get(cid) == state and now - self._seen.get(cid + ":ts", 0) < 3600:
+                    continue
+                self._seen[cid], self._seen[cid + ":ts"] = state, now
+                row = self.db.execute("SELECT * FROM spools WHERE uuid=?", (cid,)).fetchone()
+                self.db.execute("UPDATE spools SET slot=NULL, status='stored' WHERE slot=? AND (uuid IS NULL OR uuid<>?) "
+                                "AND status='active'", (key, cid))
+                if row is None:
+                    rg = pct * weight / 100 if (pct and weight) else None
+                    self.db.execute("INSERT INTO spools(uuid,chip,material,name,color,code,idx,weight_g,remain_g,remain_pct,"
+                                    "slot,status,first_seen,last_seen) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                    (cid, 1, t.get("type"), t.get("name"), t.get("color"), t.get("code"), t.get("idx"),
+                                     weight, rg, pct, key, "active", now, now))
+                else:
+                    rg = row["remain_g"]
+                    w = weight or row["weight_g"]
+                    # AMS hat gemessen und meldet weniger als unsere Rechnung -> AMS glauben
+                    if pct and w and (rg is None or pct * w / 100 < rg - 0.02 * w):
+                        rg = pct * w / 100
+                    self.db.execute("UPDATE spools SET material=?,name=?,color=?,code=COALESCE(?,code),idx=?,weight_g=?,"
+                                    "remain_g=?,remain_pct=COALESCE(?,remain_pct),slot=?,status='active',last_seen=? WHERE id=?",
+                                    (t.get("type"), t.get("name"), t.get("color"), t.get("code"), t.get("idx"), w, rg, pct,
+                                     key, now, row["id"]))
+            else:
+                self._check_manual(key, t, now)
+        for e in s.get("ext") or []:
+            self._check_manual(slot_key(e), e, now)
+
+    def _check_manual(self, key, t, now):
+        """Spule ohne Chip im Fach: passt die eingetragene Rolle noch zu Material/Farbe?"""
+        row = self.db.execute("SELECT * FROM spools WHERE slot=? AND status='active'", (key,)).fetchone()
+        if row is None:
+            return
+        if row["chip"]:                     # Chip-Spule ist nicht mehr da -> ins Regal
+            if not chip_id(t.get("uuid")):
+                self.db.execute("UPDATE spools SET slot=NULL, status='stored' WHERE id=?", (row["id"],))
+            return
+        same = (str(row["material"] or "").upper() == str(t.get("type") or "").upper()
+                and str(row["color"] or "").upper()[:6] == str(t.get("color") or "").upper()[:6])
+        if not same:
+            self.db.execute("UPDATE spools SET slot=NULL, status='stored' WHERE id=?", (row["id"],))
+            log(f"[Filament] Fach {key}: anderes Filament eingelegt – Rolle #{row['id']} ins Regal gebucht.")
+        elif now - (row["last_seen"] or 0) > 3600:
+            self.db.execute("UPDATE spools SET last_seen=? WHERE id=?", (now, row["id"]))
+
+    def _update_print(self, s, now):
+        st = s.get("state")
+        tid = str(s.get("task_id") or "")
+        if st in AutoOff.ACTIVE:
+            if self.open_print and (not tid or self.open_print[1] in ("", tid)):
+                pid = self.open_print[0]
+                if tid and not self.open_print[1]:
+                    self.db.execute("UPDATE prints SET task_id=? WHERE id=?", (tid, pid))
+                    self.open_print = (pid, tid)
+            else:
+                if self.open_print:
+                    self._close(self.open_print[0], now, "unknown", None)
+                pct = {chip_id(t.get("uuid")): t.get("remain") for t in s.get("trays") or []
+                       if chip_id(t.get("uuid")) and isinstance(t.get("remain"), int) and t["remain"] >= 1}
+                sg = {r["uuid"]: r["remain_g"] for r in self.db.execute(
+                    "SELECT uuid, remain_g FROM spools WHERE chip=1 AND remain_g IS NOT NULL")}
+                cur = self.db.execute("INSERT INTO prints(task_id,job,start,slots,start_pct,start_g) VALUES(?,?,?,?,?,?)",
+                                      (tid, s.get("job") or "", now, "[]", json.dumps(pct), json.dumps(sg)))
+                self.open_print = (cur.lastrowid, tid)
+                threading.Thread(target=self._read_plan, args=(cur.lastrowid,), daemon=True).start()
+            pid = self.open_print[0]
+            if s.get("job") and s["job"] != "-":
+                self.db.execute("UPDATE prints SET job=? WHERE id=? AND (job IS NULL OR job='' OR job='-')", (s["job"], pid))
+            used = {(f"A{x['ams']}-{x['slot']}" if x.get("src") == "ams" else f"E{x['slot']}") for x in s.get("loaded") or []}
+            if used:
+                row = self.db.execute("SELECT slots FROM prints WHERE id=?", (pid,)).fetchone()
+                old = set(json.loads(row["slots"] or "[]"))
+                if not used <= old:
+                    self.db.execute("UPDATE prints SET slots=? WHERE id=?", (json.dumps(sorted(old | used)), pid))
+            self._progress = s.get("percent")
+        elif self.open_print and st not in ("UNKNOWN", None):
+            result = "finish" if st == "FINISH" else "failed" if st == "FAILED" else "unknown"
+            prog = 100 if result == "finish" else to_int(s.get("percent"), None)
+            if prog is None:
+                prog = to_int(getattr(self, "_progress", None), None)
+            pid = self.open_print[0]
+            self._close(pid, now, result, prog)
+            end_pct = {chip_id(t.get("uuid")): t.get("remain") for t in s.get("trays") or [] if chip_id(t.get("uuid"))}
+            threading.Thread(target=self._account, args=(pid, end_pct), daemon=True).start()
+
+    def _close(self, pid, now, result, prog):
+        self.db.execute("UPDATE prints SET end=?, result=?, progress=? WHERE id=?", (now, result, prog, pid))
+        self.open_print = None
+
+    def _fetch_plan(self, job):
+        """Gramm je Filament aus der Druckdatei – also das, was tatsächlich geslict und
+        geschickt wurde (nicht der Projektname)."""
+        if self.rec is None or not job or job == "-":
+            return None
+        data = self.rec.overview(force=True)
+        names = {n for n, _, _ in (data or {}).get("cache", [])}
+        fname = job + ".gcode.3mf"
+        if fname not in names:
+            return None
+        return parse_slice_info(self.rec.read_small(f"/cache/{fname}", limit=200_000_000))
+
+    def _read_plan(self, pid):
+        """Beim Druckstart lesen: Wird später eine andere Datei unter gleichem Namen geschickt,
+        überschreibt der Drucker sie – dann hätten wir am Ende die falsche."""
+        time.sleep(45)                                   # Name steht evtl. erst nach ein paar Sekunden fest
+        with self.lock:
+            p = self.db.execute("SELECT job, plan FROM prints WHERE id=?", (pid,)).fetchone()
+        if p is None or p["plan"]:
+            return
+        try:
+            plan = self._fetch_plan(p["job"])
+        except Exception as e:
+            log(f"[Filament] Druckdatei für '{p['job']}' nicht lesbar: {type(e).__name__}: {e}")
+            return
+        if plan:
+            with self.lock, self.db:
+                self.db.execute("UPDATE prints SET plan=? WHERE id=? AND plan IS NULL", (json.dumps(plan), pid))
+            log(f"[Filament] '{p['job']}': laut Druckdatei {sum(x['grams'] for x in plan):.0f} g "
+                f"({', '.join(x['type'] + ' #' + x['color'] for x in plan)}).")
+
+    # ---- Verbrauch nach Druckende ------------------------------------------
+    def _account(self, pid, end_pct):
+        time.sleep(20)                                   # Drucker schreibt evtl. noch
+        with self.lock:
+            p = self.db.execute("SELECT * FROM prints WHERE id=?", (pid,)).fetchone()
+        if p is None or p["source"]:
+            return
+        factor = 1.0 if p["result"] == "finish" else max(0.0, min(1.0, (p["progress"] or 0) / 100))
+        items, source = (json.loads(p["plan"]) if p["plan"] else None), None
+        if items is None:                    # beim Start nicht geklappt -> jetzt versuchen
+            try:
+                items = self._fetch_plan(p["job"])
+            except Exception as e:
+                log(f"[Filament] Druckdatei für '{p['job']}' nicht lesbar: {type(e).__name__}: {e}")
+        if items:
+            source = "file"
+        with self.lock, self.db:
+            slots = set(json.loads(p["slots"] or "[]"))
+            total = 0.0
+            if items:
+                start_g = json.loads(p["start_g"] or "{}")
+                for it in items:
+                    g = round(it["grams"] * factor, 1)
+                    if g <= 0:
+                        continue
+                    sp = self._match(it, slots)
+                    self._book(pid, sp, it["type"], it["color"], g, start_g=start_g)
+                    total += g
+            else:                                        # Rückfall: AMS-Rest vorher/nachher
+                source = "ams"
+                start = json.loads(p["start_pct"] or "{}")
+                for cid, a in start.items():
+                    b = end_pct.get(cid)
+                    sp = self.db.execute("SELECT * FROM spools WHERE uuid=?", (cid,)).fetchone()
+                    if sp and isinstance(b, int) and 1 <= b < a and sp["weight_g"]:
+                        g = round((a - b) * sp["weight_g"] / 100, 1)
+                        self._book(pid, sp, sp["material"], sp["color"], g, adjust=False)
+                        total += g
+            self.db.execute("UPDATE prints SET grams=?, source=? WHERE id=?", (round(total, 1), source, pid))
+        log(f"[Filament] '{p['job']}': {total:.0f} g verbraucht"
+            f"{' (anteilig, ' + str(p['progress']) + ' %)' if factor < 1 else ''} – Quelle: "
+            f"{'Druckdatei' if source == 'file' else 'AMS-Restanzeige'}.")
+
+    def _match(self, it, slots):
+        cand = self.db.execute("SELECT * FROM spools WHERE status='active' AND slot IS NOT NULL").fetchall()
+
+        def ok(sp):
+            return (str(sp["material"] or "").upper() == it["type"]
+                    and str(sp["color"] or "").upper()[:6] == it["color"])
+        for group in ([sp for sp in cand if sp["slot"] in slots], cand):
+            hits = [sp for sp in group if ok(sp)]
+            if hits:
+                return hits[0]
+        return None
+
+    def _book(self, pid, sp, material, color, g, adjust=True, start_g=None):
+        self.db.execute("INSERT INTO usage(print_id,spool_id,material,color,grams,ts) VALUES(?,?,?,?,?,?)",
+                        (pid, sp["id"] if sp else None, material, color, g, time.time()))
+        if sp:
+            sp = self.db.execute("SELECT * FROM spools WHERE id=?", (sp["id"],)).fetchone()   # aktueller Stand
+            rg = sp["remain_g"]
+            if adjust and sp["chip"]:
+                # Chip-Spule: ab dem Stand bei Druckbeginn rechnen (das AMS hat währenddessen evtl.
+                # schon gesenkt – nicht doppelt abziehen); meldet das AMS klar weniger, gilt das AMS.
+                base = (start_g or {}).get(sp["uuid"], rg)
+                if base is not None:
+                    rg = max(0.0, base - g)
+                    w, pct = sp["weight_g"], sp["remain_pct"]
+                    if w and pct and pct * w / 100 < rg - 0.02 * w:
+                        rg = pct * w / 100
+                    if start_g is not None:
+                        start_g[sp["uuid"]] = rg      # mehrere Filamente auf derselben Spule
+            elif adjust and rg is not None:
+                rg = max(0.0, rg - g)
+            self.db.execute("UPDATE spools SET used_g=COALESCE(used_g,0)+?, remain_g=? WHERE id=?", (g, rg, sp["id"]))
+
+    # ---- Aktionen aus dem Webinterface -------------------------------------
+    def new_roll(self, key, grams, s):
+        t = next((x for x in (s.get("trays") or []) + (s.get("ext") or []) if slot_key(x) == key), None)
+        if t is None or not t.get("type"):
+            return False
+        if chip_id(t.get("uuid")):
+            return False                               # Chip-Spulen kommen automatisch
+        now = time.time()
+        with self.lock, self.db:
+            self.db.execute("UPDATE spools SET slot=NULL, status='stored' WHERE slot=? AND status='active'", (key,))
+            self.db.execute("INSERT INTO spools(uuid,chip,material,name,color,weight_g,remain_g,slot,status,first_seen,last_seen)"
+                            " VALUES(NULL,0,?,?,?,?,?,?,'active',?,?)",
+                            (t.get("type"), t.get("name") or "", (t.get("color") or "")[:6], grams, grams, key, now, now))
+        log(f"[Filament] Fach {key}: neue Rolle {t.get('type')} #{t.get('color')} mit {grams:.0f} g eingetragen.")
+        return True
+
+    def set_empty(self, sid):
+        with self.lock, self.db:
+            n = self.db.execute("UPDATE spools SET status='empty', slot=NULL, remain_g=0 WHERE id=?", (sid,)).rowcount
+        return n > 0
+
+    def set_remain(self, sid, grams):
+        with self.lock, self.db:
+            n = self.db.execute("UPDATE spools SET remain_g=? WHERE id=?", (grams, sid)).rowcount
+        return n > 0
+
+    # ---- Auswertung --------------------------------------------------------
+    def slot_info(self):
+        """{slot: {id, remain_g, chip}} – für die AMS-Kacheln."""
+        with self.lock:
+            rows = self.db.execute("SELECT id, slot, remain_g, chip FROM spools WHERE status='active' AND slot IS NOT NULL").fetchall()
+        return {r["slot"]: {"id": r["id"], "remain_g": r["remain_g"], "chip": r["chip"]} for r in rows}
+
+    def overview(self):
+        with self.lock:
+            q = lambda sql, a=(): [dict(r) for r in self.db.execute(sql, a).fetchall()]  # noqa: E731
+            spools = q("SELECT id,chip,material,name,color,code,weight_g,remain_g,remain_pct,used_g,slot,status,"
+                       "first_seen,last_seen FROM spools ORDER BY status='empty', slot IS NULL, slot, last_seen DESC")
+            prints = q("SELECT COUNT(*) n, SUM(result='finish') ok, SUM(result='failed') failed, "
+                       "SUM(CASE WHEN end IS NOT NULL THEN end-start END) secs, SUM(grams) grams FROM prints")[0]
+            months = q("SELECT strftime('%Y-%m', ts, 'unixepoch') m, SUM(grams) g FROM usage GROUP BY m ORDER BY m DESC LIMIT 12")
+            materials = q("SELECT material, SUM(grams) g FROM usage GROUP BY material ORDER BY g DESC")
+            colors = q("SELECT material, color, SUM(grams) g FROM usage GROUP BY material, color ORDER BY g DESC LIMIT 12")
+            recent = q("SELECT job, start, end, result, progress, grams, source FROM prints WHERE end IS NOT NULL "
+                       "ORDER BY start DESC LIMIT 10")
+        return {"spools": spools, "prints": prints, "months": months, "materials": materials,
+                "colors": colors, "recent": recent}
+
+    def backup_to(self, target):
+        """Saubere Kopie der Datenbank (auch während sie benutzt wird)."""
+        with self.lock:
+            dst = sqlite3.connect(str(target))
+            try:
+                self.db.backup(dst)
+            finally:
+                dst.close()
+
+
 class Controller:
     """Verbindet Webinterface, Automatik, Drucker und Steckdose (thread-sicher)."""
 
-    def __init__(self, printer, plug, auto, notify, remain=None, rec=None):
+    def __init__(self, printer, plug, auto, notify, remain=None, rec=None, fdb=None):
         self.printer = printer
         self.rec = rec
+        self.fdb = fdb
         self.remain = remain or RemainCache(None)
         self.plug = plug
         self.auto = auto
@@ -2236,6 +2665,12 @@ class Controller:
             if self.rec is not None and self.rec.busy:
                 off_reasons.append(("rec_busy", {}))
         if snap is not None:
+            if self.fdb is not None:          # Spulen ohne Chip: mitgerechneter Rest in Gramm
+                info = self.fdb.slot_info()
+                for t in (snap.get("trays") or []) + (snap.get("ext") or []):
+                    a = info.get(slot_key(t))
+                    if a and not a["chip"] and a["remain_g"] is not None:
+                        t["spool_g"] = round(a["remain_g"])
             snap["trays"] = self.remain.apply(snap.get("trays") or [])
             stg = snap.get("stg_cur")
             snap["stage_text"] = stage_name(stg, lang) if stg not in IDLE_STAGES | {None} else None
@@ -2247,6 +2682,7 @@ class Controller:
             "dry_run": self.auto.dry_run,
             "keep_on": self.auto.keep_on,
             "recordings": self.rec is not None,
+            "filament": self.fdb is not None,
             "keep_possible": bool(self.auto.watching or self.auto.pending),
             "off_reasons": [fmt_reason(r, lang) for r in off_reasons],
             # Reine Hinweise (Stufe 3/4), zu denen Bambu keinen Text veröffentlicht, sind interne
@@ -2276,6 +2712,46 @@ class Controller:
             return False, tr("remain_nores", lang)
         log(f"[Restwerte] AMS {ams + 1} Fach {slot + 1}: gemerkter Wert zurückgesetzt.")
         return True, tr("remain_reset", lang, ams=ams + 1, slot=slot + 1)
+
+    def filament(self, lang="de"):
+        """Bestand + Statistik + die aktuell eingelegten Fächer (für "Neue Rolle")."""
+        data = self.fdb.overview()
+        snap = self.printer.snapshot() if self.printer.connected else None
+        assigned = self.fdb.slot_info()
+        slots = []
+        for t in ((snap or {}).get("trays") or []) + ((snap or {}).get("ext") or []):
+            key = slot_key(t)
+            slots.append({"key": key, "ams": t.get("ams"), "slot": t.get("slot"), "type": t.get("type") or "",
+                          "name": t.get("name") or "", "color": t.get("color") or "",
+                          "chip": bool(chip_id(t.get("uuid"))), "spool": assigned.get(key, {}).get("id")})
+        data["slots"] = slots
+        return data
+
+    def filament_action(self, path, query, lang="de"):
+        q = dict(x.split("=", 1) for x in query.split("&") if "=" in x)
+        try:
+            grams = float(q.get("g", "0").replace(",", "."))
+        except ValueError:
+            grams = -1
+        m = re.fullmatch(r"/api/filament/(new|empty|remain)/([A-Za-z0-9-]{1,12})", path)
+        if not m:
+            return False, "?"
+        act, arg = m.groups()
+        if act == "new":
+            if not SLOT_RE.fullmatch(arg) or not 1 <= grams <= 10000:
+                return False, tr("fil_bad", lang)
+            snap = self.printer.snapshot() if self.printer.connected else {}
+            ok = self.fdb.new_roll(arg, grams, snap)
+            return ok, tr("fil_new" if ok else "fil_bad", lang)
+        if not arg.isdigit():
+            return False, tr("fil_bad", lang)
+        if act == "empty":
+            ok = self.fdb.set_empty(int(arg))
+            return ok, tr("fil_empty" if ok else "fil_bad", lang)
+        if not 0 <= grams <= 10000:
+            return False, tr("fil_bad", lang)
+        ok = self.fdb.set_remain(int(arg), grams)
+        return ok, tr("fil_remain" if ok else "fil_bad", lang)
 
     def keep_on(self, value, lang="de"):
         """Ausschalten nach dem laufenden Druck einmalig aussetzen bzw. wieder aktivieren."""
@@ -2368,6 +2844,8 @@ def start_web(ctrl, port):
                 self._send(200, WEB_PAGE, "text/html")
             elif path == "/api/status":
                 self._json(200, ctrl.status(lang))
+            elif path == "/api/filament" and ctrl.fdb is not None:
+                self._json(200, ctrl.filament(lang))
             elif path.startswith("/api/rec/") and ctrl.rec is not None:
                 self._rec(path)
             else:
@@ -2440,6 +2918,8 @@ def start_web(ctrl, port):
                 ok, msg = ctrl.switch_off(lang)
             elif path in ("/api/keep/on", "/api/keep/off"):
                 ok, msg = ctrl.keep_on(path.endswith("/on"), lang)
+            elif path.startswith("/api/filament/") and ctrl.fdb is not None:
+                ok, msg = ctrl.filament_action(path, self.path.partition("?")[2], lang)
             elif re.fullmatch(r"/api/remain/reset/\d{1,2}/\d{1,2}", path):
                 ams, slot = (int(x) for x in path.rsplit("/", 2)[1:])
                 ok, msg = ctrl.reset_remain(ams, slot, lang)
@@ -2526,6 +3006,13 @@ def main():
         tr("po_cert_t", lang), tr("po_cert", lang, ip=printer.ip), "prio_cert")
 
     remain = RemainCache(os.environ.get("STATE_DIRECTORY"))
+    fdb = None
+    if os.environ.get("STATE_DIRECTORY"):
+        try:
+            fdb = FilamentDB(Path(os.environ["STATE_DIRECTORY"]) / "filament.db")
+            log("[Filament] Datenbank bereit.")
+        except Exception as e:
+            log(f"[Filament] Datenbank nicht verfügbar: {e}")
     rec = None
     history = PrintHistory(os.environ.get("STATE_DIRECTORY"))
     if cfg.has_section("recordings") and cfg["recordings"].getboolean("enabled", False):
@@ -2585,7 +3072,11 @@ def main():
                                 f"{time.strftime('%d.%m. %H:%M', time.gmtime(bk.next_try))} UTC.")
                     time.sleep(60)
             threading.Thread(target=backup_loop, daemon=True).start()
-    ctrl = Controller(printer, plug, auto, notify, remain, rec)
+    if fdb is not None:
+        fdb.rec = rec
+        if rec is not None and rec.backup is not None:
+            rec.backup.fdb = fdb
+    ctrl = Controller(printer, plug, auto, notify, remain, rec, fdb)
     if cfg.has_section("web") and cfg["web"].getboolean("enabled", False):
         start_web(ctrl, cfg["web"].getint("port", 8088))
 
@@ -2605,6 +3096,8 @@ def main():
                 auto.check(s, now, printer.last_msg, printer.push_all)
             remain.update(s.get("trays") or [])
             history.update(s, now)
+            if fdb is not None:
+                fdb.update(s, now)
 
             if now - last_log >= interval:
                 last_log = now

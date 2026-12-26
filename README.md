@@ -41,6 +41,7 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
 - **Survives restarts** of the server: the watched print is remembered and only resumed if the printer still reports the same job
 - **Never switches off** after merely powering the printer on – only after a print it has seen
 - **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots, drying status and remaining filament (last known value kept per Bambu spool, since the AMS reports 100 % for unused spools after power-on; a small ↺ per spool discards it), external spool, fans, light, storage, Wi-Fi, AI features, printer errors (with a link to Bambu Lab's explanation), plug on/off – the *off* button uses the same safety checks, and *Keep on after this print* skips the automatic switch-off once (e.g. when the next print follows right away)
+- **Filament database**: every spool the printer has seen, remaining grams (also for spools without chip), usage per print from the print file, statistics – see [Filament database](#filament-database)
 - **Camera recordings** (optional): the X2D records every print in full on its USB stick (~250 MB every 10 minutes). The web interface lists them per print with a preview and plays them in the browser; older recordings are deleted automatically, only the last N prints are kept – see [Recordings](#recordings)
 - **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
 - **Printer errors in plain language** (German/English) in the web interface and in Pushover messages, e.g. *“Purged filament has piled up in the waste chute …”* – see [Error texts](#error-texts)
@@ -175,6 +176,17 @@ With `[backup] enabled = true` the service additionally copies from the USB stic
 - `videos = false` – full recordings → `Videos/<date>_<model>/…` (about 1.5 GB per hour of printing; cleanup on the stick then waits until a print is backed up)
 
 Every file is copied once, nothing is ever deleted at the target. The backup only writes if `dir` is on a mounted file system other than `/` – if the NAS is missing (e.g. switched off at night), it waits instead of filling the local disk and only tries again after `retry_hours` (default 3); the check has a time limit, so a sleeping NAS never blocks the service, and everything missed is copied once it is back. Because of `ProtectSystem=strict`, the target must be allowed in the unit: `ReadWritePaths=-/path/to/target`, then `systemctl daemon-reload`. The web interface shows the backup status under *Recordings*.
+
+## Filament database
+
+The service keeps a small SQLite database (`filament.db` in the state directory) of every spool the printer has seen and of every print:
+
+- **Bambu spools with RFID chip** are recorded automatically: material, colour, product code, weight and remaining amount, and where the spool is – in the AMS (with slot), on the shelf (seen before, not loaded now) or empty.
+- **Spools without chip** (external spool, third-party filament): click *Register new roll* in the web interface (default 1000 g); from then on the usage is subtracted after every print.
+- **Usage per print** comes from the print file itself (`Metadata/slice_info.config` in the `.gcode.3mf` – the grams Bambu Studio calculated for exactly what was sliced and sent). The file is read at print start, so a later file with the same name cannot mix things up. Cancelled prints count proportionally to their progress. Without the print file, the drop of the AMS reading is used (chip spools only).
+- For chip spools the calculation starts from the amount at print start; if the AMS reports clearly less, the AMS value wins.
+- **Web interface → Filament**: what is loaded, stock with remaining grams (edit amount, mark as empty), stock by material and colour, and statistics: prints, print time, total usage, usage per month, by material, by colour, recent prints.
+- With `[backup]` enabled, a consistent copy of the database is saved to `Datenbank/filament.db` once a day.
 
 ## Error texts
 

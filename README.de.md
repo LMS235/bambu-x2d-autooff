@@ -41,6 +41,7 @@ Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
 - **Übersteht Neustarts** des Servers: der überwachte Druck wird gemerkt und nur fortgesetzt, wenn der Drucker noch genau diesen Auftrag meldet
 - **Schaltet nie ab**, nur weil der Drucker eingeschaltet wurde – nur nach einem Druck, den das Script gesehen hat
 - **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Trocknungsstatus und Restmenge (letzter bekannter Wert je Bambu-Spule bleibt erhalten, da das AMS nach dem Einschalten für unbenutzte Spulen 100 % meldet; ein kleines ↺ je Spule verwirft ihn), externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen (mit Link zur Erklärung bei Bambu Lab), Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen, und „Nach diesem Druck anlassen“ setzt das automatische Abschalten einmalig aus (z. B. wenn gleich der nächste Druck folgt)
+- **Filament-Datenbank**: jede Spule, die der Drucker je gesehen hat, Rest in Gramm (auch ohne Chip), Verbrauch pro Druck aus der Druckdatei, Statistik – siehe [Filament-Datenbank](#filament-datenbank)
 - **Kamera-Aufnahmen** (optional): Der X2D nimmt jeden Druck vollständig auf dem USB-Stick auf (rund 250 MB alle 10 Minuten). Das Webinterface listet sie pro Druck mit Vorschau und spielt sie im Browser ab; ältere Aufnahmen werden automatisch gelöscht, nur die der letzten N Drucke bleiben – siehe [Aufnahmen](#aufnahmen)
 - **Pushover** (optional) bei Druckende, Abbruch, Pause, Druckerfehlern und Abschalten – Priorität je Ereignis einstellbar
 - **Druckerfehler im Klartext** (Deutsch/Englisch) im Webinterface und in Pushover-Nachrichten, z. B. *„Gespültes Filament hat sich im Abfallschacht angesammelt …“* – siehe [Fehlertexte](#fehlertexte)
@@ -153,6 +154,17 @@ Mit `[backup] enabled = true` kopiert der Dienst zusätzlich vom USB-Stick nach 
 - `videos = false` – volle Aufnahmen → `Videos/<Datum>_<Modell>/…` (rund 1,5 GB pro Stunde Druck; das Aufräumen auf dem Stick wartet dann, bis ein Druck gesichert ist)
 
 Jede Datei wird einmal kopiert, auf dem Ziel wird nie gelöscht. Geschrieben wird nur, wenn `dir` auf einem eingehängten Dateisystem liegt (nicht auf `/`) – fehlt das NAS (z. B. nachts ausgeschaltet), wartet das Backup, statt die eigene Platte vollzuschreiben, und prüft erst nach `retry_hours` (Standard 3) wieder; die Prüfung hat ein Zeitlimit, ein schlafendes NAS blockiert also nichts, und Versäumtes wird nachgeholt, sobald es wieder da ist. Wegen `ProtectSystem=strict` muss das Ziel in der Unit freigegeben werden: `ReadWritePaths=-/pfad/zum/ziel`, danach `systemctl daemon-reload`. Das Webinterface zeigt den Backup-Stand unter „Aufnahmen“.
+
+## Filament-Datenbank
+
+Der Dienst führt eine kleine SQLite-Datenbank (`filament.db` im State-Verzeichnis) über jede Spule, die der Drucker je gesehen hat, und über jeden Druck:
+
+- **Bambu-Spulen mit Chip** werden automatisch erfasst: Material, Farbe, Artikelcode, Gewicht und Rest – und wo die Spule ist: im AMS (mit Fach), im Regal (schon gesehen, gerade nicht eingelegt) oder leer.
+- **Spulen ohne Chip** (externe Spule, Fremdfilament): im Webinterface „Neue Rolle eintragen“ (Standard 1000 g); danach wird nach jedem Druck abgezogen.
+- **Verbrauch pro Druck** kommt aus der Druckdatei selbst (`Metadata/slice_info.config` in der `.gcode.3mf` – die Gramm, die Bambu Studio für genau das berechnet hat, was geslict und geschickt wurde). Die Datei wird schon beim Druckstart gelesen, damit eine spätere Datei mit gleichem Namen nichts durcheinanderbringt. Abgebrochene Drucke zählen anteilig nach Fortschritt. Ohne Druckdatei dient der Rückgang der AMS-Anzeige (nur Chip-Spulen).
+- Bei Chip-Spulen rechnet das Script ab dem Stand bei Druckbeginn; meldet das AMS deutlich weniger, gilt das AMS.
+- **Webinterface → Filament**: was eingelegt ist, Bestand mit Rest in Gramm (Rest ändern, als leer austragen), Vorrat nach Material und Farbe, und Statistik: Drucke, Druckzeit, Gesamtverbrauch, Verbrauch pro Monat, nach Material, nach Farbe, letzte Drucke.
+- Mit `[backup]` wird einmal am Tag eine saubere Kopie der Datenbank nach `Datenbank/filament.db` gesichert.
 
 ## Fehlertexte
 
