@@ -183,6 +183,8 @@ MSG = {
                        "en": "Nothing stored for this slot (no Bambu spool detected)."},
     "fil_new":        {"de": "Neue Rolle eingetragen.", "en": "New roll registered."},
     "fil_empty":      {"de": "Spule als leer ausgetragen.", "en": "Spool marked as empty."},
+    "fil_restore":    {"de": "Spule zurück im Bestand.", "en": "Spool back in stock."},
+    "fil_size":       {"de": "Rollengröße geändert.", "en": "Roll size changed."},
     "fil_remain":     {"de": "Restmenge geändert.", "en": "Remaining amount changed."},
     "fil_bad":        {"de": "Das ging nicht (Fach leer, Chip-Spule oder ungültige Menge).",
                        "en": "That didn't work (empty slot, chip spool or invalid amount)."},
@@ -1243,7 +1245,9 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
 .pill.on{border-color:var(--acc);color:var(--acc)}.pill.off{color:var(--mut)}
 .fl{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.fl .chip{width:20px;height:20px;margin:0;flex:none;box-shadow:inset 0 0 0 1px var(--line)}
-.fl .grow{flex:1;min-width:0}.fl small{color:var(--mut)}.fl button{padding:3px 9px;font-size:12px;margin-left:4px}
+.fl .grow{flex:1;min-width:0}.fl select{padding:2px 4px;font-size:12px;border-radius:6px;background:var(--card);color:var(--fg);border:1px solid var(--line);margin-left:4px}
+.amp{width:12px;height:12px;border-radius:50%;flex:none;margin:0 4px}.amp.g{background:#3fae5c}.amp.y{background:#e0b23c}.amp.r{background:#d9534f}
+.nr{display:flex;align-items:center;gap:2px}.emptyl{margin-top:8px}.emptyl summary{cursor:pointer}.fl small{color:var(--mut)}.fl button{padding:3px 9px;font-size:12px;margin-left:4px}
 .bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 4px}.bars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;position:relative}
 .bars span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}.bars b{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px;font-weight:400;color:var(--mut)}
 .kv{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}
@@ -1253,7 +1257,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .rg .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:10px;font-size:11px}
 .parts{display:none;margin:0 0 8px 106px;font-size:13px}.parts.open{display:block}.parts div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed var(--line)}
 .parts a{color:var(--acc);text-decoration:none;margin-left:10px}.parts a:hover{text-decoration:underline}
-#recs .auto{margin:8px 0}.tlnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}.tlnav button{padding:4px 10px;font-size:13px}.tlnav span{flex:1;text-align:center}
+#recs .auto{margin:8px 0}#filper{padding:3px 6px;border-radius:6px;background:var(--card);color:var(--fg);border:1px solid var(--line);font-size:13px}.tlnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}.tlnav button{padding:4px 10px;font-size:13px}.tlnav span{flex:1;text-align:center}
 #tlall{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:8;padding:12px}
 .tlbox2{background:var(--card);border-radius:10px;padding:14px;width:100%;max-width:620px;max-height:85vh;overflow:auto}#tlallList .auto{margin:4px 0}.tlbox2 .rechead{position:sticky;top:-14px;background:var(--card);padding:6px 0 8px;z-index:1}#tlclose{padding:2px 10px}#tlq{width:100%;box-sizing:border-box;margin:4px 0 2px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:15px}#recs .sec{font-weight:600;margin:10px 0 2px}#player{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
 .pbox{background:var(--card);border-radius:10px;padding:10px;max-width:960px;width:100%;position:relative}.pbox video{width:100%;max-height:75vh;background:#000;border-radius:6px}
@@ -1313,10 +1317,10 @@ const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
   remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",slot:"Fach",fil:"Filament",filNow:"Im Drucker",filStock:"Bestand",filStats:"Statistik",filShelf:"Regal",filEmptyN:"leere Spulen ausgetragen",
-  filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filNewRoll:"Neue Rolle eintragen",filNewQ:"Gewicht der neuen Rolle in Gramm:",
+  filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filNewRoll:"Neue Rolle eintragen",filNewRoll2:"Neue Rolle",filSize:"Rollengröße",filEmptyList:"Leere Rollen",filUsedSp:"verbraucht",filEmptied:"ausgetragen",filRestore:"zurückholen",filNewQ:"Gewicht der neuen Rolle in Gramm:",
   filRemainQ:"Restmenge in Gramm:",filEdit:"Rest ändern",filEmpty:"leer",filEmptyQ:"Diese Spule als leer austragen?",filCalcT:"mitgerechnet aus den Druckdateien",
   filSlotEmpty:"leer",filExt:"Extern",filSeen:"zuletzt gesehen",filNone:"Noch keine Spulen erfasst.",filPrints:"Drucke",filOk:"fertig",filFail:"abgebrochen",
-  filHours:"Druckzeit",filUsed:"Verbrauch gesamt",filMonth:"Verbrauch pro Monat",filByMat:"Nach Material",filByCol:"Nach Farbe",filRecent:"Letzte Drucke",
+  filHours:"Druckzeit",filUsed:"Verbrauch gesamt",filMonth:"Verbrauch pro Monat",filDay:"Verbrauch pro Tag",filAll:"Gesamt",filByMat:"Nach Material",filByCol:"Nach Farbe",filRecent:"Letzte Drucke",
   filSum:"Vorrat nach Material und Farbe",filSrcFile:"laut Druckdatei",filSrcAms:"laut AMS",drying:"trocknet",left:"noch",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
   recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",tlNewer:"Neuere",tlOlder:"Ältere",tlOf:"von",tlAll:"Alle anzeigen",tlAllT:"Alle Zeitraffer",tlSearch:"Suchen: Name, Datum (z. B. Brick, 05.12., Samstag)",tlNone:"Nichts gefunden.",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar (NAS aus?) – nächster Versuch",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
@@ -1336,10 +1340,10 @@ const I={
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
   remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",slot:"slot",fil:"Filament",filNow:"In the printer",filStock:"Stock",filStats:"Statistics",filShelf:"Shelf",filEmptyN:"empty spools removed",
-  filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filNewRoll:"Register new roll",filNewQ:"Weight of the new roll in grams:",
+  filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filNewRoll:"Register new roll",filNewRoll2:"New roll",filSize:"Roll size",filEmptyList:"Empty rolls",filUsedSp:"used",filEmptied:"removed",filRestore:"restore",filNewQ:"Weight of the new roll in grams:",
   filRemainQ:"Remaining amount in grams:",filEdit:"Edit amount",filEmpty:"empty",filEmptyQ:"Mark this spool as empty?",filCalcT:"calculated from the print files",
   filSlotEmpty:"empty",filExt:"External",filSeen:"last seen",filNone:"No spools recorded yet.",filPrints:"Prints",filOk:"finished",filFail:"cancelled",
-  filHours:"Print time",filUsed:"Total used",filMonth:"Usage per month",filByMat:"By material",filByCol:"By colour",filRecent:"Recent prints",
+  filHours:"Print time",filUsed:"Total used",filMonth:"Usage per month",filDay:"Usage per day",filAll:"All time",filByMat:"By material",filByCol:"By colour",filRecent:"Recent prints",
   filSum:"Stock by material and colour",filSrcFile:"from print file",filSrcAms:"from AMS",drying:"drying",left:"remaining",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
   recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",tlNewer:"Newer",tlOlder:"Older",tlOf:"of",tlAll:"Show all",tlAllT:"All timelapses",tlSearch:"Search: name, date (e.g. Brick, 12/05, Saturday)",tlNone:"Nothing found.",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable (NAS off?) – next try",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
@@ -1531,45 +1535,58 @@ const closeTlAll=()=>{$("tlall").style.display="none";$("tlallList").innerHTML="
 $("tlall").addEventListener("click",ev=>{if(ev.target.id==="tlall"||ev.target.id==="tlclose"){closeTlAll();return}
  const r=ev.target.closest("[data-play]");if(r){ev.preventDefault();playParts([{src:r.dataset.play,dur:60,real:false}],r.dataset.name,0)}});
 $("btnRec").onclick=loadRecs;
-let filData=null;
+let filData=null,filPeriod="all";
 const kg=g=>g==null?"–":(g>=1000?(g/1000).toLocaleString(L.loc,{maximumFractionDigits:2})+" kg":Math.round(g)+" g");
 const slotLabel=k=>{if(!k)return L.filShelf;const m=/^A(\d+)-(\d+)$/.exec(k);return m?`AMS ${+m[1]+1} · ${L.slot||"Fach"} ${+m[2]+1}`:L.filExt};
 async function loadFil(){const box=$("fil");box.innerHTML=`<div class="auto">…</div>`;$("btnFil").textContent=L.recReload;
- try{filData=await (await fetch("api/filament?lang="+lang)).json()}catch(e){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(String(e))}</div>`;return}
+ try{filData=await (await fetch(`api/filament?lang=${lang}&p=${encodeURIComponent(filPeriod)}&tz=${-new Date().getTimezoneOffset()}`)).json()}catch(e){box.innerHTML=`<div class="auto" style="color:var(--bad)">${esc(String(e))}</div>`;return}
  const d=filData,byId={};d.spools.forEach(sp=>byId[sp.id]=sp);
  const dot=c=>`<div class="chip" style="background:${c?"#"+col(c):"transparent"}"></div>`;
  const lbl=(m,n)=>{m=m||"";n=n||"";return n&&n.toUpperCase().startsWith(m.toUpperCase())?n:(m+(n?" "+n:""))};
- const amt=sp=>sp.remain_g==null?"–":`~${kg(sp.remain_g)}${sp.weight_g?` (${Math.round(100*sp.remain_g/sp.weight_g)} %)`:""}`;
+ const pc=sp=>sp.remain_g!=null&&sp.weight_g?Math.round(100*sp.remain_g/sp.weight_g):null;
+ const amt=sp=>sp.remain_g==null?"–":`~${kg(sp.remain_g)}${pc(sp)!=null?` (${pc(sp)} %)`:""}`;
+ const amp=sp=>{const p=pc(sp);if(p==null)return"";const c=p>50?"g":p>25?"y":"r";return `<span class="amp ${c}" title="${p} %"></span>`};
+ const SIZES=[250,500,750,1000];
+ const sizeSel=(attr,cur)=>`<select ${attr}>${(SIZES.includes(cur)||!cur?SIZES:[...SIZES,cur].sort((a,b)=>a-b)).map(g=>`<option value="${g}" ${g===(cur||1000)?"selected":""}>${g} g</option>`).join("")}</select>`;
  let h=`<div class="sec">${esc(L.filNow)}</div>`;
  d.slots.filter(sl=>sl.ams!=null||sl.type).forEach(sl=>{const sp=sl.spool?byId[sl.spool]:null;
   h+=`<div class="fl">${dot(sl.type?sl.color:"")}<div class="grow"><b>${esc(slotLabel(sl.key))}</b> · ${esc(sl.type?lbl(sl.type,sl.name):L.filSlotEmpty)}<br>
    <small>${sp?esc(amt(sp))+(sl.chip?" · "+esc(L.filChip):""):esc(sl.type?(sl.chip?L.filChip:L.filNoRoll):"")}</small></div>
-   ${sl.type&&!sl.chip?`<button data-fnew="${esc(sl.key)}">${esc(L.filNewRoll)}</button>`:""}</div>`});
- const live=d.spools.filter(sp=>sp.status!=="empty"),empty=d.spools.length-live.length;
+   ${sp?amp(sp):""}${sl.type&&!sl.chip?`<span class="nr">${sizeSel(`data-fsize-new="${esc(sl.key)}"`,1000)}<button data-fnew="${esc(sl.key)}">${esc(sp?L.filNewRoll2:L.filNewRoll)}</button></span>`:""}</div>`});
+ const live=d.spools.filter(sp=>sp.status!=="empty");
  h+=`<div class="sec" style="margin-top:16px">${esc(L.filStock)}</div>`;
  if(!live.length)h+=`<div class="auto">${esc(L.filNone)}</div>`;
  live.forEach(sp=>{h+=`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b>${sp.chip?"":" <small>("+esc(L.filNoRoll.split(" – ")[0])+")</small>"}<br>
    <small>${esc(amt(sp))} · ${esc(slotLabel(sp.slot))} · ${esc(L.filSeen)} ${esc(dt(sp.last_seen,{day:"numeric",month:"numeric",year:"2-digit"}))}</small></div>
-   <button data-fedit="${n0(sp.id)}">${esc(L.filEdit)}</button><button data-fempty="${n0(sp.id)}">${esc(L.filEmpty)}</button></div>`});
- if(empty)h+=`<div class="auto"><small>${n0(empty)} ${esc(L.filEmptyN)}</small></div>`;
+   ${amp(sp)}${sizeSel(`data-fsize="${n0(sp.id)}" title="${esc(L.filSize)}"`,Math.round(sp.weight_g||0))}<button data-fedit="${n0(sp.id)}">${esc(L.filEdit)}</button><button data-fempty="${n0(sp.id)}">${esc(L.filEmpty)}</button></div>`});
+ const gone=d.spools.filter(sp=>sp.status==="empty");
+ if(gone.length){h+=`<details class="emptyl"><summary class="auto">${esc(L.filEmptyList)} (${n0(gone.length)})</summary>`+gone.map(sp=>`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b><br>
+   <small>${esc(kg(sp.weight_g))} · ${esc(L.filUsedSp)} ${esc(kg(sp.used_g||0))}${sp.emptied?" · "+esc(L.filEmptied)+" "+esc(dt(sp.emptied,{day:"numeric",month:"numeric",year:"2-digit"})):""}</small></div>
+   <button data-frestore="${n0(sp.id)}">${esc(L.filRestore)}</button></div>`).join("")+`</details>`}
  const sum={};live.forEach(sp=>{if(sp.remain_g==null)return;const k=(sp.material||"?")+"|"+(sp.color||"");(sum[k]=sum[k]||{m:sp.material,c:sp.color,g:0,n:0});sum[k].g+=sp.remain_g;sum[k].n++});
  const sums=Object.values(sum).sort((a,b)=>b.g-a.g);
  if(sums.length){h+=`<div class="sec" style="margin-top:16px">${esc(L.filSum)}</div>`;sums.forEach(x=>{h+=`<div class="fl">${dot(x.c)}<div class="grow">${esc(x.m||"?")} <small>#${esc(x.c||"")}</small></div><span>${n0(x.n)}× · ${esc(kg(x.g))}</span></div>`})}
- const p=d.prints||{};h+=`<div class="sec" style="margin-top:16px">${esc(L.filStats)}</div>
+ const mName=m=>new Date(+m.slice(0,4),+m.slice(5,7)-1,1).toLocaleDateString(L.loc,{month:"long",year:"numeric"});
+ const opts=[["all",L.filAll],...d.years.map(y=>[y,y]),...d.months.map(m=>[m,mName(m)])];
+ const p=d.prints||{};h+=`<div class="sec rechead" style="margin-top:16px"><span>${esc(L.filStats)}</span><select id="filper">${opts.map(([v,t])=>`<option value="${esc(v)}" ${v===d.period?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
   <div class="kv"><span>${esc(L.filPrints)}</span><span>${n0(p.n||0)} (${n0(p.ok||0)} ${esc(L.filOk)}, ${n0(p.failed||0)} ${esc(L.filFail)})</span></div>
   <div class="kv"><span>${esc(L.filHours)}</span><span>${esc(fmtMin(Math.round((p.secs||0)/60)))}</span></div>
   <div class="kv"><span>${esc(L.filUsed)}</span><span>${esc(kg(p.grams||0))}</span></div>`;
- const ms=[...d.months].reverse();if(ms.length){const mx=Math.max(...ms.map(m=>m.g||0),1);
-  h+=`<div class="auto" style="margin-top:10px">${esc(L.filMonth)}</div><div class="bars">${ms.map(m=>`<div style="height:${Math.max(2,Math.round(80*(m.g||0)/mx))}px"><b>${esc(kg(m.g))}</b><span>${esc(m.m.slice(5))}/${esc(m.m.slice(2,4))}</span></div>`).join("")}</div><div style="height:16px"></div>`}
+ const ch=[...d.chart].reverse();if(ch.length){const mx=Math.max(...ch.map(m=>m.g||0),1);
+  const lab=k=>k.length===10?String(+k.slice(8)):`${k.slice(5,7)}/${k.slice(2,4)}`;
+  h+=`<div class="auto" style="margin-top:10px">${esc(d.period.length===7?L.filDay:L.filMonth)}</div><div class="bars">${ch.map(m=>`<div style="height:${Math.max(2,Math.round(80*(m.g||0)/mx))}px">${ch.length<=14?`<b>${esc(kg(m.g))}</b>`:""}<span>${esc(lab(m.k))}</span></div>`).join("")}</div><div style="height:16px"></div>`}
  if(d.materials.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByMat)}</div>`+d.materials.map(m=>`<div class="kv"><span>${esc(m.material||"?")}</span><span>${esc(kg(m.g))}</span></div>`).join("")}
  if(d.colors.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByCol)}</div>`+d.colors.map(c=>`<div class="fl" style="padding:4px 0">${dot(c.color)}<div class="grow">${esc(c.material||"?")} <small>#${esc(c.color||"")}</small></div><span>${esc(kg(c.g))}</span></div>`).join("")}
  if(d.recent.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filRecent)}</div>`+d.recent.map(r=>`<div class="kv"><span>${esc(r.job||"?")} <small class="auto">${esc(dt(r.start,{day:"numeric",month:"numeric"}))}${r.result==="failed"?" · "+esc(L.filFail)+" "+n0(r.progress||0)+" %":""}</small></span><span title="${esc(r.source==="file"?L.filSrcFile:r.source==="ams"?L.filSrcAms:"")}">${r.grams!=null?esc(kg(r.grams)):"…"}</span></div>`).join("")}
  box.innerHTML=h}
 $("btnFil").onclick=loadFil;
+$("fil").addEventListener("change",ev=>{if(ev.target.id==="filper"){filPeriod=ev.target.value;loadFil();return}
+ const sel=ev.target.closest("select[data-fsize]");if(sel)filPost(`api/filament/size/${n0(sel.dataset.fsize)}?g=${n0(sel.value)}`)});
 async function filPost(url){try{const r=await fetch(url+(url.includes("?")?"&":"?")+"lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
   $("msg").className="msg "+(d.ok?"ok":"err");$("msg").textContent=d.message}catch(e){$("msg").className="msg err";$("msg").textContent=L.error+": "+e}loadFil()}
 $("fil").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;
- if(b.dataset.fnew){const g=prompt(L.filNewQ,"1000");if(g&&/^\d+([.,]\d+)?$/.test(g.trim()))filPost(`api/filament/new/${encodeURIComponent(b.dataset.fnew)}?g=${encodeURIComponent(g.trim())}`)}
+ if(b.dataset.fnew){const sel=b.parentElement.querySelector("select");filPost(`api/filament/new/${encodeURIComponent(b.dataset.fnew)}?g=${n0(sel?sel.value:1000)}`)}
+ else if(b.dataset.frestore){filPost(`api/filament/restore/${n0(b.dataset.frestore)}`)}
  else if(b.dataset.fedit){const g=prompt(L.filRemainQ,"");if(g&&/^\d+([.,]\d+)?$/.test(g.trim()))filPost(`api/filament/remain/${n0(b.dataset.fedit)}?g=${encodeURIComponent(g.trim())}`)}
  else if(b.dataset.fempty){if(confirm(L.filEmptyQ))filPost(`api/filament/empty/${n0(b.dataset.fempty)}`)}});
 $("recs").addEventListener("click",ev=>{
@@ -2345,6 +2362,11 @@ class FilamentDB:
                 self.db.execute("ALTER TABLE prints ADD COLUMN plan TEXT")
             if "start_g" not in cols:     # Rest (g) der Chip-Spulen bei Druckbeginn
                 self.db.execute("ALTER TABLE prints ADD COLUMN start_g TEXT")
+            scols = {r[1] for r in self.db.execute("PRAGMA table_info(spools)")}
+            if "size_set" not in scols:   # Rollengröße von Hand gesetzt -> Chip-Wert nicht übernehmen
+                self.db.execute("ALTER TABLE spools ADD COLUMN size_set INTEGER DEFAULT 0")
+            if "emptied" not in scols:
+                self.db.execute("ALTER TABLE spools ADD COLUMN emptied REAL")
         self._seen = {}          # Schreibbremse: letzter Stand je Spule
         self.open_print = None   # (id, task_id) des laufenden Drucks
         row = self.db.execute("SELECT id, task_id FROM prints WHERE end IS NULL ORDER BY id DESC LIMIT 1").fetchone()
@@ -2384,7 +2406,11 @@ class FilamentDB:
                                      weight, rg, pct, key, "active", now, now))
                 else:
                     rg = row["remain_g"]
-                    w = weight or row["weight_g"]
+                    if row["status"] == "empty":   # als leer ausgetragen bleibt leer
+                        if now - (row["last_seen"] or 0) > 3600:
+                            self.db.execute("UPDATE spools SET last_seen=? WHERE id=?", (now, row["id"]))
+                        continue
+                    w = row["weight_g"] if row["size_set"] else (weight or row["weight_g"])
                     # AMS hat gemessen und meldet weniger als unsere Rechnung -> AMS glauben
                     if pct and w and (rg is None or pct * w / 100 < rg - 0.02 * w):
                         rg = pct * w / 100
@@ -2582,9 +2608,31 @@ class FilamentDB:
         return True
 
     def set_empty(self, sid):
+        """Als leer austragen – nicht löschen: fällt aus dem Bestand und steht unter "Leere Rollen"."""
         with self.lock, self.db:
-            n = self.db.execute("UPDATE spools SET status='empty', slot=NULL, remain_g=0 WHERE id=?", (sid,)).rowcount
+            n = self.db.execute("UPDATE spools SET status='empty', slot=NULL, emptied=? WHERE id=? AND status<>'empty'",
+                                (time.time(), sid)).rowcount
         return n > 0
+
+    def restore(self, sid):
+        """Versehentlich ausgetragen -> zurück in den Bestand (Regal)."""
+        with self.lock, self.db:
+            n = self.db.execute("UPDATE spools SET status='stored', emptied=NULL WHERE id=? AND status='empty'", (sid,)).rowcount
+        self._seen.clear()
+        return n > 0
+
+    def set_size(self, sid, grams):
+        """Rollengröße (250/500/750/1000 g …). Der Rest behält seinen Anteil, wenn er noch voll war."""
+        with self.lock, self.db:
+            row = self.db.execute("SELECT weight_g, remain_g FROM spools WHERE id=?", (sid,)).fetchone()
+            if row is None:
+                return False
+            rg = row["remain_g"]
+            if rg is None or (row["weight_g"] and rg >= row["weight_g"] - 0.5):
+                rg = grams                     # war voll -> bleibt voll
+            rg = min(rg, grams)
+            self.db.execute("UPDATE spools SET weight_g=?, remain_g=?, size_set=1 WHERE id=?", (grams, rg, sid))
+        return True
 
     def set_remain(self, sid, grams):
         with self.lock, self.db:
@@ -2598,20 +2646,45 @@ class FilamentDB:
             rows = self.db.execute("SELECT id, slot, remain_g, chip FROM spools WHERE status='active' AND slot IS NOT NULL").fetchall()
         return {r["slot"]: {"id": r["id"], "remain_g": r["remain_g"], "chip": r["chip"]} for r in rows}
 
-    def overview(self):
+    def overview(self, period="all", tz_min=0):
+        """Bestand + Statistik. period: "all", "2026" (Jahr) oder "2026-12" (Monat);
+        tz_min: Abstand der Browser-Zeitzone zu UTC in Minuten (für die Monatsgrenzen)."""
+        mod = f"{int(tz_min):+d} minutes"
+        if re.fullmatch(r"\d{4}-\d\d", period or ""):
+            fmt, flt = "%Y-%m", period
+        elif re.fullmatch(r"\d{4}", period or ""):
+            fmt, flt = "%Y", period
+        else:
+            fmt, flt, period = None, None, "all"
+        uw = f"WHERE strftime('{fmt}', ts, 'unixepoch', ?) = ?" if fmt else ""
+        pw = f"AND strftime('{fmt}', start, 'unixepoch', ?) = ?" if fmt else ""
+        ua = (mod, flt) if fmt else ()
         with self.lock:
             q = lambda sql, a=(): [dict(r) for r in self.db.execute(sql, a).fetchall()]  # noqa: E731
             spools = q("SELECT id,chip,material,name,color,code,weight_g,remain_g,remain_pct,used_g,slot,status,"
-                       "first_seen,last_seen FROM spools ORDER BY status='empty', slot IS NULL, slot, last_seen DESC")
+                       "first_seen,last_seen,emptied,size_set FROM spools ORDER BY status='empty', slot IS NULL, slot, last_seen DESC")
             prints = q("SELECT COUNT(*) n, SUM(result='finish') ok, SUM(result='failed') failed, "
-                       "SUM(CASE WHEN end IS NOT NULL THEN end-start END) secs, SUM(grams) grams FROM prints")[0]
-            months = q("SELECT strftime('%Y-%m', ts, 'unixepoch') m, SUM(grams) g FROM usage GROUP BY m ORDER BY m DESC LIMIT 12")
-            materials = q("SELECT material, SUM(grams) g FROM usage GROUP BY material ORDER BY g DESC")
-            colors = q("SELECT material, color, SUM(grams) g FROM usage GROUP BY material, color ORDER BY g DESC LIMIT 12")
-            recent = q("SELECT job, start, end, result, progress, grams, source FROM prints WHERE end IS NOT NULL "
-                       "ORDER BY start DESC LIMIT 10")
-        return {"spools": spools, "prints": prints, "months": months, "materials": materials,
-                "colors": colors, "recent": recent}
+                       "SUM(CASE WHEN end IS NOT NULL THEN end-start END) secs, SUM(grams) grams FROM prints "
+                       f"WHERE end IS NOT NULL {pw}", ua)[0]
+            if period == "all":            # letzte 12 Monate
+                chart = q("SELECT strftime('%Y-%m', ts, 'unixepoch', ?) k, SUM(grams) g FROM usage GROUP BY k "
+                          "ORDER BY k DESC LIMIT 12", (mod,))
+            elif fmt == "%Y":              # die Monate dieses Jahres
+                chart = q(f"SELECT strftime('%Y-%m', ts, 'unixepoch', ?) k, SUM(grams) g FROM usage {uw} GROUP BY k "
+                          "ORDER BY k DESC", (mod,) + ua)
+            else:                          # die Tage dieses Monats
+                chart = q(f"SELECT strftime('%Y-%m-%d', ts, 'unixepoch', ?) k, SUM(grams) g FROM usage {uw} GROUP BY k "
+                          "ORDER BY k DESC", (mod,) + ua)
+            materials = q(f"SELECT material, SUM(grams) g FROM usage {uw} GROUP BY material ORDER BY g DESC", ua)
+            colors = q(f"SELECT material, color, SUM(grams) g FROM usage {uw} GROUP BY material, color ORDER BY g DESC LIMIT 12", ua)
+            recent = q(f"SELECT job, start, end, result, progress, grams, source FROM prints WHERE end IS NOT NULL {pw} "
+                       "ORDER BY start DESC LIMIT 15", ua)
+            years = [r["y"] for r in q("SELECT DISTINCT strftime('%Y', start, 'unixepoch', ?) y FROM prints "
+                                        "WHERE end IS NOT NULL ORDER BY y DESC", (mod,))]
+            months = [r["m"] for r in q("SELECT DISTINCT strftime('%Y-%m', start, 'unixepoch', ?) m FROM prints "
+                                         "WHERE end IS NOT NULL ORDER BY m DESC", (mod,))]
+        return {"spools": spools, "prints": prints, "chart": chart, "materials": materials, "colors": colors,
+                "recent": recent, "period": period, "years": years, "months": months}
 
     def backup_to(self, target):
         """Saubere Kopie der Datenbank (auch während sie benutzt wird)."""
@@ -2713,9 +2786,11 @@ class Controller:
         log(f"[Restwerte] AMS {ams + 1} Fach {slot + 1}: gemerkter Wert zurückgesetzt.")
         return True, tr("remain_reset", lang, ams=ams + 1, slot=slot + 1)
 
-    def filament(self, lang="de"):
+    def filament(self, lang="de", query=""):
         """Bestand + Statistik + die aktuell eingelegten Fächer (für "Neue Rolle")."""
-        data = self.fdb.overview()
+        q = dict(x.split("=", 1) for x in query.split("&") if "=" in x)
+        tz = q.get("tz", "0")
+        data = self.fdb.overview(q.get("p", "all"), int(tz) if re.fullmatch(r"-?\d{1,4}", tz) else 0)
         snap = self.printer.snapshot() if self.printer.connected else None
         assigned = self.fdb.slot_info()
         slots = []
@@ -2733,7 +2808,7 @@ class Controller:
             grams = float(q.get("g", "0").replace(",", "."))
         except ValueError:
             grams = -1
-        m = re.fullmatch(r"/api/filament/(new|empty|remain)/([A-Za-z0-9-]{1,12})", path)
+        m = re.fullmatch(r"/api/filament/(new|empty|restore|remain|size)/([A-Za-z0-9-]{1,12})", path)
         if not m:
             return False, "?"
         act, arg = m.groups()
@@ -2748,6 +2823,14 @@ class Controller:
         if act == "empty":
             ok = self.fdb.set_empty(int(arg))
             return ok, tr("fil_empty" if ok else "fil_bad", lang)
+        if act == "restore":
+            ok = self.fdb.restore(int(arg))
+            return ok, tr("fil_restore" if ok else "fil_bad", lang)
+        if act == "size":
+            if grams not in (250, 500, 750, 1000, 2000, 3000):
+                return False, tr("fil_bad", lang)
+            ok = self.fdb.set_size(int(arg), grams)
+            return ok, tr("fil_size" if ok else "fil_bad", lang)
         if not 0 <= grams <= 10000:
             return False, tr("fil_bad", lang)
         ok = self.fdb.set_remain(int(arg), grams)
@@ -2845,7 +2928,7 @@ def start_web(ctrl, port):
             elif path == "/api/status":
                 self._json(200, ctrl.status(lang))
             elif path == "/api/filament" and ctrl.fdb is not None:
-                self._json(200, ctrl.filament(lang))
+                self._json(200, ctrl.filament(lang, self.path.partition("?")[2]))
             elif path.startswith("/api/rec/") and ctrl.rec is not None:
                 self._rec(path)
             else:
