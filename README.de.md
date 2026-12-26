@@ -40,7 +40,7 @@ Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
   - **unbekannte oder fehlende Werte verhindern das Abschalten** – im Zweifel bleibt der Drucker an
 - **Übersteht Neustarts** des Servers: der überwachte Druck wird gemerkt und nur fortgesetzt, wenn der Drucker noch genau diesen Auftrag meldet
 - **Schaltet nie ab**, nur weil der Drucker eingeschaltet wurde – nur nach einem Druck, den das Script gesehen hat
-- **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Restmenge (letzter bekannter Wert je Bambu-Spule bleibt erhalten, da das AMS nach dem Einschalten für unbenutzte Spulen 100 % meldet; ein kleines ↺ je Spule verwirft ihn), externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen (mit Link zur Erklärung bei Bambu Lab), Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen, und „Nach diesem Druck anlassen“ setzt das automatische Abschalten einmalig aus (z. B. wenn gleich der nächste Druck folgt)
+- **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Trocknungsstatus und Restmenge (letzter bekannter Wert je Bambu-Spule bleibt erhalten, da das AMS nach dem Einschalten für unbenutzte Spulen 100 % meldet; ein kleines ↺ je Spule verwirft ihn), externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen (mit Link zur Erklärung bei Bambu Lab), Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen, und „Nach diesem Druck anlassen“ setzt das automatische Abschalten einmalig aus (z. B. wenn gleich der nächste Druck folgt)
 - **Kamera-Aufnahmen** (optional): Der X2D nimmt jeden Druck vollständig auf dem USB-Stick auf (rund 250 MB alle 10 Minuten). Das Webinterface listet sie pro Druck mit Vorschau und spielt sie im Browser ab; ältere Aufnahmen werden automatisch gelöscht, nur die der letzten N Drucke bleiben – siehe [Aufnahmen](#aufnahmen)
 - **Pushover** (optional) bei Druckende, Abbruch, Pause, Druckerfehlern und Abschalten – Priorität je Ereignis einstellbar
 - **Druckerfehler im Klartext** (Deutsch/Englisch) im Webinterface und in Pushover-Nachrichten, z. B. *„Gespültes Filament hat sich im Abfallschacht angesammelt …“* – siehe [Fehlertexte](#fehlertexte)
@@ -168,7 +168,7 @@ Der Drucker schickt nur Fehlercodes (z. B. `0C00_8005`). Die passenden Texte sta
 
 ## Hinweise
 
-- **AMS-Trocknung**: Das AMS 2 Pro kann nicht eigenständig trocknen – wird der Drucker ausgeschaltet, endet die Trocknung. Das Script schaltet nicht ab, solange das AMS eine Trocknung meldet (`dry_time > 0`). *Die Erkennung ist am echten Gerät noch nicht bestätigt.*
+- **AMS-Trocknung**: Das AMS 2 Pro kann nicht eigenständig trocknen – wird der Drucker ausgeschaltet, endet die Trocknung. Das Script schaltet nicht ab, solange das AMS eine Trocknung meldet (`dry_time > 0`). Am echten X2D geprüft (Trocknung während eines Drucks): Das Abschalten bleibt mit „AMS trocknet“ gesperrt, und das Webinterface zeigt die Trocknung oben im AMS-Bereich (Filament, Temperatur, Restzeit).
 - **Log**: `journalctl -u x2d-autooff` (Zeitstempel in Serverzeit).
 - **Zustandsdatei**: `/var/lib/x2d-autooff/state.json` (zwei Schreibvorgänge pro Druck).
 

@@ -40,7 +40,7 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
   - **unknown or missing values block switching** – when in doubt, the printer stays on
 - **Survives restarts** of the server: the watched print is remembered and only resumed if the printer still reports the same job
 - **Never switches off** after merely powering the printer on – only after a print it has seen
-- **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots and remaining filament (last known value kept per Bambu spool, since the AMS reports 100 % for unused spools after power-on; a small ↺ per spool discards it), external spool, fans, light, storage, Wi-Fi, AI features, printer errors (with a link to Bambu Lab's explanation), plug on/off – the *off* button uses the same safety checks, and *Keep on after this print* skips the automatic switch-off once (e.g. when the next print follows right away)
+- **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots, drying status and remaining filament (last known value kept per Bambu spool, since the AMS reports 100 % for unused spools after power-on; a small ↺ per spool discards it), external spool, fans, light, storage, Wi-Fi, AI features, printer errors (with a link to Bambu Lab's explanation), plug on/off – the *off* button uses the same safety checks, and *Keep on after this print* skips the automatic switch-off once (e.g. when the next print follows right away)
 - **Camera recordings** (optional): the X2D records every print in full on its USB stick (~250 MB every 10 minutes). The web interface lists them per print with a preview and plays them in the browser; older recordings are deleted automatically, only the last N prints are kept – see [Recordings](#recordings)
 - **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
 - **Printer errors in plain language** (German/English) in the web interface and in Pushover messages, e.g. *“Purged filament has piled up in the waste chute …”* – see [Error texts](#error-texts)
@@ -190,7 +190,7 @@ The printer only sends error codes (e.g. `0C00_8005`). The matching texts come f
 
 ## Notes
 
-- **AMS drying**: the AMS 2 Pro cannot dry on its own – drying stops when the printer is switched off. The script does not switch off while the AMS reports drying (`dry_time > 0`). *Detection of drying has not yet been verified on a real device.*
+- **AMS drying**: the AMS 2 Pro cannot dry on its own – drying stops when the printer is switched off. The script does not switch off while the AMS reports drying (`dry_time > 0`). Verified on a real X2D (drying during a print): switch-off stays locked with *AMS is drying*, and the web interface shows the drying run in the AMS header (filament, temperature, time left).
 - **Log**: `journalctl -u x2d-autooff` (timestamps in server time).
 - **State file**: `/var/lib/x2d-autooff/state.json` (written twice per print).
 
