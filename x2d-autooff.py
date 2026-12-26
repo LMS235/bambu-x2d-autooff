@@ -1254,6 +1254,8 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec,#btnFil,.hidebtn,.btnlink{padding:5px 12px;font-size:14px}
 .btnlink{display:inline-block;border:1px solid var(--line);border-radius:8px;color:var(--fg);text-decoration:none;background:var(--card)}.btnlink:hover{border-color:var(--acc)}
 .filmode .card:not(#filcard){display:none!important}.filmode .dashonly{display:none}.filmode #filcard{display:block!important}.filmode main{max-width:1000px}
+#filmsg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;margin:0;padding:8px 16px;border-radius:10px;background:var(--card);
+ box-shadow:0 4px 18px rgba(0,0,0,.35);border:1px solid var(--line);max-width:90vw;pointer-events:none}#filmsg:empty{display:none}
 .ftools{display:flex;gap:8px;margin:6px 0 4px}.ftools input{flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:15px}
 .ftools select{padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .rg{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.rg:first-child{border-top:0}
@@ -1612,12 +1614,13 @@ $("btnFilHide").onclick=()=>{$("fil").innerHTML="";$("btnFilHide").style.display
 $("fil").addEventListener("change",ev=>{if(ev.target.id==="filper"){filPeriod=ev.target.value;loadFil();return}
  if(ev.target.id==="filsort"){filSort=ev.target.value;renderFil();return}
  const sel=ev.target.closest("select[data-fsize]");if(sel)filPost(`api/filament/size/${n0(sel.dataset.fsize)}?g=${n0(sel.value)}`)});
-async function filPost(url){const m=$("filmsg");try{const r=await fetch(url+(url.includes("?")?"&":"?")+"lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
+let filMsgT=null;
+async function filPost(url){const m=$("filmsg");clearTimeout(filMsgT);filMsgT=setTimeout(()=>{m.className="msg";m.textContent=""},3500);try{const r=await fetch(url+(url.includes("?")?"&":"?")+"lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
   m.className="msg "+(d.ok?"ok":"err");m.textContent=d.message}catch(e){m.className="msg err";m.textContent=L.error+": "+e}loadFil()}
 $("fil").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;
  if(b.dataset.fnew){const sel=b.parentElement.querySelector("select");filPost(`api/filament/new/${encodeURIComponent(b.dataset.fnew)}?g=${n0(sel?sel.value:1000)}`)}
  else if(b.dataset.frestore){filPost(`api/filament/restore/${n0(b.dataset.frestore)}`)}
- else if(b.dataset.fedit){const g=prompt(L.filRemainQ,"");if(g&&/^\d+([.,]\d+)?$/.test(g.trim()))filPost(`api/filament/remain/${n0(b.dataset.fedit)}?g=${encodeURIComponent(g.trim())}`)}
+ else if(b.dataset.fedit){const sp=filData.spools.find(x=>x.id===+b.dataset.fedit);const g=prompt(L.filRemainQ,sp&&sp.remain_g!=null?String(Math.round(sp.remain_g)):"");if(g&&/^\d+([.,]\d+)?$/.test(g.trim()))filPost(`api/filament/remain/${n0(b.dataset.fedit)}?g=${encodeURIComponent(g.trim())}`)}
  else if(b.dataset.fempty){if(confirm(L.filEmptyQ))filPost(`api/filament/empty/${n0(b.dataset.fempty)}`)}});
 $("recs").addEventListener("click",ev=>{
  const nav=ev.target.closest("button[data-tl]");if(nav){const k=nav.dataset.tl;if(k==="all")openTlAll();else{tlPage+=k==="next"?1:-1;renderTl()}return}
