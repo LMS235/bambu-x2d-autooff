@@ -1251,7 +1251,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 4px}.bars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;position:relative}
 .bars span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}.bars b{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px;font-weight:400;color:var(--mut)}
 .kv{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}
-.rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec{padding:5px 12px;font-size:14px}
+.rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec,#btnFil{padding:5px 12px;font-size:14px}
 .rg{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.rg:first-child{border-top:0}
 .rg img,.rg .noimg{width:96px;height:54px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
 .rg .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:10px;font-size:11px}
