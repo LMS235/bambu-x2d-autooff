@@ -1560,16 +1560,16 @@ const dot=c=>`<div class="chip" style="background:${c?"#"+col(c):"transparent"}"
 const lbl=(m,n)=>{m=m||"";n=n||"";return n&&n.toUpperCase().startsWith(m.toUpperCase())?n:(m+(n?" "+n:""))};
 const pc=sp=>sp.remain_g!=null&&sp.weight_g?Math.round(100*sp.remain_g/sp.weight_g):null;
 const amp=sp=>{const p=pc(sp);if(p==null)return"";const c=p>50?"g":p>25?"y":"r";return `<span class="amp ${c}" title="${p} %"></span>`};
-const left=sp=>`<span class="ampc">${sp?amp(sp):""}</span><div class="qty">${sp&&sp.remain_g!=null?`<b>${n0(Math.round(sp.remain_g))} g</b><small>${pc(sp)!=null?pc(sp)+" %":""}</small>`:"<small>–</small>"}</div>`;
+const right=sp=>`<div class="qty">${sp&&sp.remain_g!=null?`<b>${n0(Math.round(sp.remain_g))} g</b><small>${pc(sp)!=null?pc(sp)+" %":""}</small>`:"<small>–</small>"}</div><span class="ampc">${sp?amp(sp):""}</span>`;
 function renderFilSummary(){const d=filData,live=d.spools.filter(sp=>sp.status!=="empty");
  const tot=live.reduce((a,sp)=>a+(sp.remain_g||0),0),low=live.filter(sp=>pc(sp)!=null&&pc(sp)<=50).sort((a,b)=>pc(a)-pc(b));
  const worst=live.filter(sp=>pc(sp)!=null).sort((a,b)=>pc(a)-pc(b))[0];
- let h=`<div class="fl" style="border-top:0">${left(worst)}<div class="grow"><b>${n0(live.length)} ${esc(L.filRolls)} · ${esc(kg(tot))}</b><br>
-  <small>${worst?esc(L.filWorst)+": "+esc(lbl(worst.material,worst.name))+" · "+esc(slotLabel(worst.slot)):""}${low.length?" · "+n0(low.length)+" "+esc(L.filLow):""}</small></div></div>`;
+ let h=`<div class="fl" style="border-top:0">${worst?dot(worst.color):""}<div class="grow"><b>${n0(live.length)} ${esc(L.filRolls)} · ${esc(kg(tot))}</b><br>
+  <small>${worst?esc(L.filWorst)+": "+esc(lbl(worst.material,worst.name))+" · "+esc(slotLabel(worst.slot)):""}${low.length?" · "+n0(low.length)+" "+esc(L.filLow):""}</small></div>${right(worst)}</div>`;
  const S=d.summary||{},row=(t,x)=>x&&x.n?`<div class="kv"><span>${esc(t)}</span><span>${n0(x.n)} ${esc(L.filPrints)}${x.failed?" ("+n0(x.failed)+" "+esc(L.filFail)+")":""} · ${esc(fmtMin(Math.round((x.secs||0)/60)))} · ${esc(kg(x.grams||0))}</span></div>`:"";
  const mn=S.month&&S.month.k?new Date(+S.month.k.slice(0,4),+S.month.k.slice(5,7)-1,1).toLocaleDateString(L.loc,{month:"long"}):"";
  const stats=row(mn,S.month)+row(S.year&&S.year.k||"",S.year)+row(L.filAll,S.all);
- low.filter(sp=>sp!==worst).slice(0,5).forEach(sp=>{h+=`<div class="fl">${left(sp)}${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b> <small>· ${esc(slotLabel(sp.slot))}</small></div></div>`});
+ low.filter(sp=>sp!==worst).slice(0,5).forEach(sp=>{h+=`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b> <small>· ${esc(slotLabel(sp.slot))}</small></div>${right(sp)}</div>`});
  if(low.length>6)h+=`<div class="auto"><small>+${n0(low.length-6)}</small></div>`;
  if(stats)h+=`<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)">${stats}</div>`;
  $("fil").innerHTML=h}
@@ -1580,8 +1580,8 @@ function renderFil(){const box=$("fil"),d=filData,byId={};d.spools.forEach(sp=>b
  const sizeSel=(attr,cur)=>`<select ${attr}>${(SIZES.includes(cur)||!cur?SIZES:[...SIZES,cur].sort((a,b)=>a-b)).map(g=>`<option value="${g}" ${g===(cur||1000)?"selected":""}>${g} g</option>`).join("")}</select>`;
  let h=`<div class="sec">${esc(L.filNow)}</div>`;
  d.slots.filter(sl=>sl.ams!=null||sl.type).forEach(sl=>{const sp=sl.spool?byId[sl.spool]:null;
-  h+=`<div class="fl">${left(sp)}${dot(sl.type?sl.color:"")}<div class="grow"><b>${esc(sl.type?lbl(sl.type,sl.name):L.filSlotEmpty)}</b> <small>· ${esc(slotLabel(sl.key))}</small>
-   <div class="fctl">${sl.type&&!sl.chip?`${sizeSel(`data-fsize-new="${esc(sl.key)}"`,1000)}<button data-fnew="${esc(sl.key)}">${esc(sp?L.filNewRoll2:L.filNewRoll)}</button>${sp?"":` <small>${esc(L.filNoRoll)}</small>`}`:`<small>${esc(sl.type?L.filChip:"")}</small>`}</div></div></div>`});
+  h+=`<div class="fl">${dot(sl.type?sl.color:"")}<div class="grow"><b>${esc(sl.type?lbl(sl.type,sl.name):L.filSlotEmpty)}</b> <small>· ${esc(slotLabel(sl.key))}</small>
+   <div class="fctl">${sl.type&&!sl.chip?`${sizeSel(`data-fsize-new="${esc(sl.key)}"`,1000)}<button data-fnew="${esc(sl.key)}">${esc(sp?L.filNewRoll2:L.filNewRoll)}</button>${sp?"":` <small>${esc(L.filNoRoll)}</small>`}`:`<small>${esc(sl.type?L.filChip:"")}</small>`}</div></div>${right(sp)}</div>`});
  const all=d.spools.filter(sp=>sp.status!=="empty"),words=filQ.toLowerCase().split(/\s+/).filter(Boolean);
  const txt=sp=>[lbl(sp.material,sp.name),sp.material,sp.color?"#"+sp.color:"",slotLabel(sp.slot),sp.chip?"":L.filNoRoll].join(" ").toLowerCase();
  const live=all.filter(sp=>words.every(w=>txt(sp).includes(w)));
@@ -1592,9 +1592,9 @@ function renderFil(){const box=$("fil"),d=filData,byId={};d.spools.forEach(sp=>b
   <div class="ftools"><input type="search" id="filq" value="${esc(filQ)}" placeholder="${esc(L.filSearch)}" autocomplete="off">
   <select id="filsort">${[["slot",L.filSortSlot],["low",L.filSortLow],["high",L.filSortHigh],["name",L.filSortName]].map(([v,t])=>`<option value="${v}" ${v===filSort?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
  if(!live.length)h+=`<div class="auto">${esc(all.length?L.tlNone:L.filNone)}</div>`;
- live.forEach(sp=>{h+=`<div class="fl">${left(sp)}${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b>${sp.chip?"":" <small>("+esc(L.filNoRoll.split(" – ")[0])+")</small>"}
+ live.forEach(sp=>{h+=`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b>${sp.chip?"":" <small>("+esc(L.filNoRoll.split(" – ")[0])+")</small>"}
    <small>· ${esc(slotLabel(sp.slot))} · ${esc(L.filSeen)} ${esc(dt(sp.last_seen,{day:"numeric",month:"numeric",year:"2-digit"}))}</small>
-   <div class="fctl">${sizeSel(`data-fsize="${n0(sp.id)}" title="${esc(L.filSize)}"`,Math.round(sp.weight_g||0))}<button data-fedit="${n0(sp.id)}">${esc(L.filEdit)}</button><button data-fempty="${n0(sp.id)}">${esc(L.filEmpty)}</button></div></div></div>`});
+   <div class="fctl">${sizeSel(`data-fsize="${n0(sp.id)}" title="${esc(L.filSize)}"`,Math.round(sp.weight_g||0))}<button data-fedit="${n0(sp.id)}">${esc(L.filEdit)}</button><button data-fempty="${n0(sp.id)}">${esc(L.filEmpty)}</button></div></div>${right(sp)}</div>`});
  const gone=d.spools.filter(sp=>sp.status==="empty");
  if(gone.length){h+=`<details class="emptyl"><summary class="auto">${esc(L.filEmptyList)} (${n0(gone.length)})</summary>`+gone.map(sp=>`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b><br>
    <small>${esc(kg(sp.weight_g))} · ${esc(L.filUsedSp)} ${esc(kg(sp.used_g||0))}${sp.emptied?" · "+esc(L.filEmptied)+" "+esc(dt(sp.emptied,{day:"numeric",month:"numeric",year:"2-digit"})):""}</small></div>
