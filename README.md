@@ -25,7 +25,7 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
   <img src="docs/screenshots/recordings-en.png" alt="Recordings: timelapses and full recordings per print" width="34%">
 </p>
 
-*Demo data. Left: printing, the switch-off button is locked with the reasons shown. Right: phone, German, dark mode. Bottom: print finished, automation counting down to switch-off; recordings from the printer's USB stick.*
+*Demo data. Left: printing – switch-off locked with the reasons shown, AMS drying, filament summary. Right: phone, German, dark mode. Bottom: print finished, automation counting down to switch-off; recordings from the printer's USB stick.*
 
 ## Features
 
@@ -41,7 +41,7 @@ Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
 - **Survives restarts** of the server: the watched print is remembered and only resumed if the printer still reports the same job
 - **Never switches off** after merely powering the printer on – only after a print it has seen
 - **Web interface** (optional, LAN only): status, progress, ETA, temperatures, nozzle info, AMS slots, drying status and remaining filament (last known value kept per Bambu spool, since the AMS reports 100 % for unused spools after power-on; a small ↺ per spool discards it), external spool, fans, light, storage, Wi-Fi, AI features, printer errors (with a link to Bambu Lab's explanation), plug on/off – the *off* button uses the same safety checks, and *Keep on after this print* skips the automatic switch-off once (e.g. when the next print follows right away)
-- **Filament database**: every spool the printer has seen, remaining grams (also for spools without chip), usage per print from the print file, statistics – see [Filament database](#filament-database)
+- **Filament database**: every spool the printer has seen, remaining grams with traffic light (also for spools without chip), usage per print in g and m from the print file, statistics per month / year – see [Filament database](#filament-database)
 - **Camera recordings** (optional): the X2D records every print in full on its USB stick (~250 MB every 10 minutes). The web interface lists them per print with a preview and plays them in the browser; older recordings are deleted automatically, only the last N prints are kept – see [Recordings](#recordings)
 - **Pushover notifications** (optional) for print finished, failed, paused, printer errors, plug switched off – priority configurable per event
 - **Printer errors in plain language** (German/English) in the web interface and in Pushover messages, e.g. *“Purged filament has piled up in the waste chute …”* – see [Error texts](#error-texts)
@@ -179,13 +179,16 @@ Every file is copied once, nothing is ever deleted at the target. The backup onl
 
 ## Filament database
 
-The service keeps a small SQLite database (`filament.db` in the state directory) of every spool the printer has seen and of every print:
+The service keeps a small SQLite database (`filament.db` in the state directory) of every spool the printer has seen and of every print. Nothing to configure.
 
-- **Bambu spools with RFID chip** are recorded automatically: material, colour, product code, weight and remaining amount, and where the spool is – in the AMS (with slot), on the shelf (seen before, not loaded now) or empty.
-- **Spools without chip** (external spool, third-party filament): click *Register new roll* in the web interface (default 1000 g); from then on the usage is subtracted after every print.
-- **Usage per print** comes from the print file itself (`Metadata/slice_info.config` in the `.gcode.3mf` – the grams Bambu Studio calculated for exactly what was sliced and sent). The file is read at print start, so a later file with the same name cannot mix things up. Cancelled prints count proportionally to their progress. Without the print file, the drop of the AMS reading is used (chip spools only).
-- For chip spools the calculation starts from the amount at print start; if the AMS reports clearly less, the AMS value wins.
-- **Web interface → Filament**: the dashboard shows a compact summary (rolls, total weight, rolls below 50 %); *Open ↗* opens the full view in its own tab (`/filament`) with search and sorting: what is loaded; stock with remaining grams and a traffic light (green > 50 %, yellow > 25 %, red below); roll size per spool (250 / 500 / 750 / 1000 g, default 1000 g); edit amount; *empty* removes a spool from the stock without deleting it – it moves to *Empty rolls* and can be restored; stock by material and colour; statistics for all time, a year or a month: prints, print time, total usage, usage per month (or per day), by material, by colour, recent prints.
+<p align="center"><img src="docs/screenshots/filament-en.png" alt="Filament view: loaded spools, stock with remaining amount and traffic light, statistics" width="70%"></p>
+
+- **Bambu spools with RFID chip** are recorded automatically: material, colour, product code, roll size and remaining amount, and where the spool is – in the AMS (with slot), on the shelf (seen before, not loaded now) or empty.
+- **Spools without chip** (external spool, third-party filament): choose the roll size (250 / 500 / 750 / 1000 g, default 1000 g) and click *Register new roll*; from then on the usage is subtracted after every print. If a different material or colour is loaded in that slot, the old roll is moved to the shelf automatically.
+- **Usage per print** comes from the print file itself (`Metadata/slice_info.config` in the `.gcode.3mf`): grams **and metres** that Bambu Studio calculated for exactly what was sliced and sent – a partial plate counts only what was printed. The file is read at print start, so a later file with the same name cannot mix things up. Cancelled prints count proportionally to their progress. Without the print file, the drop of the AMS reading is used (chip spools only) and the length is derived from the weight (1.75 mm, material density).
+- For chip spools the calculation starts from the amount at print start; if the AMS reports clearly less, the AMS value wins – nothing is counted twice.
+- **Dashboard**: compact card with the traffic light of the roll with the least left, number of rolls and total weight, rolls below 50 %, and prints / print time / grams / metres for this month, this year and all time. *Open ↗* opens the full view in its own tab (`/filament`).
+- **Filament tab**: one row per roll – colour, name, location and last seen, with the settings underneath (roll size, *Edit amount*, *empty*); remaining grams and % plus a **traffic light** on the right (green > 50 %, yellow > 25 %, red below). Search (material, colour, slot) and sorting (location, least/most left, name). *empty* removes a roll from the stock without deleting it – it moves to *Empty rolls* and can be restored. Stock by material and colour. **Statistics** for all time, a year or a month: prints, print time, usage in kg and m/km, usage per month (or per day), by material, by colour, recent prints.
 - With `[backup]` enabled, a consistent copy of the database is saved to `Datenbank/filament.db` once a day.
 
 ## Error texts

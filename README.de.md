@@ -25,7 +25,7 @@ Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
   <img src="docs/screenshots/recordings-en.png" alt="Aufnahmen: Zeitraffer und volle Aufnahmen pro Druck" width="34%">
 </p>
 
-*Demo-Daten. Links: Druck läuft, der Aus-Knopf ist gesperrt und nennt die Gründe. Rechts: Handy, Deutsch, dunkles Design. Unten: Druck fertig, die Automatik zählt bis zum Abschalten herunter; Aufnahmen vom USB-Stick des Druckers.*
+*Demo-Daten. Links: Druck läuft – Aus-Knopf gesperrt mit Gründen, AMS trocknet, Filament-Übersicht. Rechts: Handy, Deutsch, dunkles Design. Unten: Druck fertig, die Automatik zählt bis zum Abschalten herunter; Aufnahmen vom USB-Stick des Druckers.*
 
 ## Funktionen
 
@@ -41,7 +41,7 @@ Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
 - **Übersteht Neustarts** des Servers: der überwachte Druck wird gemerkt und nur fortgesetzt, wenn der Drucker noch genau diesen Auftrag meldet
 - **Schaltet nie ab**, nur weil der Drucker eingeschaltet wurde – nur nach einem Druck, den das Script gesehen hat
 - **Webinterface** (optional, nur LAN): Status, Fortschritt, „Fertig um“, Temperaturen, Düseninfo, AMS-Slots mit Trocknungsstatus und Restmenge (letzter bekannter Wert je Bambu-Spule bleibt erhalten, da das AMS nach dem Einschalten für unbenutzte Spulen 100 % meldet; ein kleines ↺ je Spule verwirft ihn), externe Spule, Lüfter, Licht, Speicher, WLAN, KI-Funktionen, Druckermeldungen (mit Link zur Erklärung bei Bambu Lab), Steckdose ein/aus – der Aus-Knopf nutzt dieselben Sicherheitsprüfungen, und „Nach diesem Druck anlassen“ setzt das automatische Abschalten einmalig aus (z. B. wenn gleich der nächste Druck folgt)
-- **Filament-Datenbank**: jede Spule, die der Drucker je gesehen hat, Rest in Gramm (auch ohne Chip), Verbrauch pro Druck aus der Druckdatei, Statistik – siehe [Filament-Datenbank](#filament-datenbank)
+- **Filament-Datenbank**: jede Spule, die der Drucker je gesehen hat, Rest in Gramm mit Ampel (auch ohne Chip), Verbrauch pro Druck in g und m aus der Druckdatei, Statistik pro Monat / Jahr – siehe [Filament-Datenbank](#filament-datenbank)
 - **Kamera-Aufnahmen** (optional): Der X2D nimmt jeden Druck vollständig auf dem USB-Stick auf (rund 250 MB alle 10 Minuten). Das Webinterface listet sie pro Druck mit Vorschau und spielt sie im Browser ab; ältere Aufnahmen werden automatisch gelöscht, nur die der letzten N Drucke bleiben – siehe [Aufnahmen](#aufnahmen)
 - **Pushover** (optional) bei Druckende, Abbruch, Pause, Druckerfehlern und Abschalten – Priorität je Ereignis einstellbar
 - **Druckerfehler im Klartext** (Deutsch/Englisch) im Webinterface und in Pushover-Nachrichten, z. B. *„Gespültes Filament hat sich im Abfallschacht angesammelt …“* – siehe [Fehlertexte](#fehlertexte)
@@ -157,13 +157,16 @@ Jede Datei wird einmal kopiert, auf dem Ziel wird nie gelöscht. Geschrieben wir
 
 ## Filament-Datenbank
 
-Der Dienst führt eine kleine SQLite-Datenbank (`filament.db` im State-Verzeichnis) über jede Spule, die der Drucker je gesehen hat, und über jeden Druck:
+Der Dienst führt eine kleine SQLite-Datenbank (`filament.db` im State-Verzeichnis) über jede Spule, die der Drucker je gesehen hat, und über jeden Druck. Einzustellen ist nichts.
 
-- **Bambu-Spulen mit Chip** werden automatisch erfasst: Material, Farbe, Artikelcode, Gewicht und Rest – und wo die Spule ist: im AMS (mit Fach), im Regal (schon gesehen, gerade nicht eingelegt) oder leer.
-- **Spulen ohne Chip** (externe Spule, Fremdfilament): im Webinterface „Neue Rolle eintragen“ (Standard 1000 g); danach wird nach jedem Druck abgezogen.
-- **Verbrauch pro Druck** kommt aus der Druckdatei selbst (`Metadata/slice_info.config` in der `.gcode.3mf` – die Gramm, die Bambu Studio für genau das berechnet hat, was geslict und geschickt wurde). Die Datei wird schon beim Druckstart gelesen, damit eine spätere Datei mit gleichem Namen nichts durcheinanderbringt. Abgebrochene Drucke zählen anteilig nach Fortschritt. Ohne Druckdatei dient der Rückgang der AMS-Anzeige (nur Chip-Spulen).
-- Bei Chip-Spulen rechnet das Script ab dem Stand bei Druckbeginn; meldet das AMS deutlich weniger, gilt das AMS.
-- **Webinterface → Filament**: Das Dashboard zeigt eine kompakte Übersicht (Rollen, Gesamtgewicht, Rollen unter 50 %); „Öffnen ↗“ öffnet die volle Ansicht in einem eigenen Tab (`/filament`) mit Suche und Sortierung: was eingelegt ist; Bestand mit Rest in Gramm und Ampel (grün > 50 %, gelb > 25 %, rot darunter); Rollengröße je Spule (250 / 500 / 750 / 1000 g, Standard 1000 g); Rest ändern; „leer“ nimmt eine Spule aus dem Bestand, ohne sie zu löschen – sie steht dann unter „Leere Rollen“ und lässt sich zurückholen; Vorrat nach Material und Farbe; Statistik gesamt, pro Jahr oder pro Monat: Drucke, Druckzeit, Gesamtverbrauch, Verbrauch pro Monat (bzw. pro Tag), nach Material, nach Farbe, letzte Drucke.
+<p align="center"><img src="docs/screenshots/filament-en.png" alt="Filament-Ansicht: eingelegte Spulen, Bestand mit Rest und Ampel, Statistik" width="70%"></p>
+
+- **Bambu-Spulen mit Chip** werden automatisch erfasst: Material, Farbe, Artikelcode, Rollengröße und Rest – und wo die Spule ist: im AMS (mit Fach), im Regal (schon gesehen, gerade nicht eingelegt) oder leer.
+- **Spulen ohne Chip** (externe Spule, Fremdfilament): Rollengröße wählen (250 / 500 / 750 / 1000 g, Standard 1000 g) und „Neue Rolle eintragen“; danach wird nach jedem Druck abgezogen. Wird in dem Fach anderes Material oder eine andere Farbe eingelegt, kommt die alte Rolle automatisch ins Regal.
+- **Verbrauch pro Druck** kommt aus der Druckdatei selbst (`Metadata/slice_info.config` in der `.gcode.3mf`): Gramm **und Meter**, die Bambu Studio für genau das berechnet hat, was geslict und geschickt wurde – eine Teilplatte zählt nur, was gedruckt wurde. Die Datei wird schon beim Druckstart gelesen, damit eine spätere Datei mit gleichem Namen nichts durcheinanderbringt. Abgebrochene Drucke zählen anteilig nach Fortschritt. Ohne Druckdatei dient der Rückgang der AMS-Anzeige (nur Chip-Spulen), die Länge wird dann aus dem Gewicht berechnet (1,75 mm, Dichte des Materials).
+- Bei Chip-Spulen rechnet das Script ab dem Stand bei Druckbeginn; meldet das AMS deutlich weniger, gilt das AMS – nichts wird doppelt abgezogen.
+- **Dashboard**: kompakte Karte mit der Ampel der Rolle mit dem wenigsten Rest, Anzahl Rollen und Gesamtgewicht, Rollen unter 50 % und Drucke / Druckzeit / Gramm / Meter für diesen Monat, dieses Jahr und gesamt. „Öffnen ↗“ öffnet die volle Ansicht in einem eigenen Tab (`/filament`).
+- **Filament-Tab**: eine Zeile pro Rolle – Farbe, Name, Ort und zuletzt gesehen, darunter die Einstellungen (Rollengröße, „Rest ändern“, „leer“); rechts Rest in Gramm und % sowie die **Ampel** (grün > 50 %, gelb > 25 %, rot darunter). Suche (Material, Farbe, Fach) und Sortierung (Ort, wenig/viel Rest, Name). „leer“ nimmt eine Rolle aus dem Bestand, ohne sie zu löschen – sie steht dann unter „Leere Rollen“ und lässt sich zurückholen. Vorrat nach Material und Farbe. **Statistik** gesamt, pro Jahr oder pro Monat: Drucke, Druckzeit, Verbrauch in kg und m/km, Verbrauch pro Monat (bzw. pro Tag), nach Material, nach Farbe, letzte Drucke.
 - Mit `[backup]` wird einmal am Tag eine saubere Kopie der Datenbank nach `Datenbank/filament.db` gesichert.
 
 ## Fehlertexte

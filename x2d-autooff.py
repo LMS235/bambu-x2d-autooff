@@ -1549,6 +1549,7 @@ $("btnRec").onclick=()=>{$("btnRecHide").style.display="";loadRecs()};
 $("btnRecHide").onclick=()=>{$("recs").innerHTML="";$("btnRecHide").style.display="none";$("btnRec").textContent=L.recShow};
 let filData=null,filPeriod="all";
 const kg=g=>g==null?"–":(g>=1000?(g/1000).toLocaleString(L.loc,{maximumFractionDigits:2})+" kg":Math.round(g)+" g");
+const len=m=>m==null?"":(m>=1000?(m/1000).toLocaleString(L.loc,{maximumFractionDigits:2})+" km":Math.round(m).toLocaleString(L.loc)+" m");
 const slotLabel=k=>{if(!k)return L.filShelf;const m=/^A(\d+)-(\d+)$/.exec(k);return m?`AMS ${+m[1]+1} · ${L.slot||"Fach"} ${+m[2]+1}`:L.filExt};
 const FILMODE=/\/filament\/?$/.test(location.pathname);
 let filQ="",filSort="slot";
@@ -1566,7 +1567,7 @@ function renderFilSummary(){const d=filData,live=d.spools.filter(sp=>sp.status!=
  const worst=live.filter(sp=>pc(sp)!=null).sort((a,b)=>pc(a)-pc(b))[0];
  let h=`<div class="fl" style="border-top:0">${worst?dot(worst.color):""}<div class="grow"><b>${n0(live.length)} ${esc(L.filRolls)} · ${esc(kg(tot))}</b><br>
   <small>${worst?esc(L.filWorst)+": "+esc(lbl(worst.material,worst.name))+" · "+esc(slotLabel(worst.slot)):""}${low.length?" · "+n0(low.length)+" "+esc(L.filLow):""}</small></div>${right(worst)}</div>`;
- const S=d.summary||{},row=(t,x)=>x&&x.n?`<div class="kv"><span>${esc(t)}</span><span>${n0(x.n)} ${esc(L.filPrints)}${x.failed?" ("+n0(x.failed)+" "+esc(L.filFail)+")":""} · ${esc(fmtMin(Math.round((x.secs||0)/60)))} · ${esc(kg(x.grams||0))}</span></div>`:"";
+ const S=d.summary||{},row=(t,x)=>x&&x.n?`<div class="kv"><span>${esc(t)}</span><span>${n0(x.n)} ${esc(lang==="de"?L.filPrints:L.filPrints.toLowerCase())}${x.failed?" ("+n0(x.failed)+" "+esc(L.filFail)+")":""} · ${esc(fmtMin(Math.round((x.secs||0)/60)))} · ${esc(kg(x.grams||0))}${x.meters?" · "+esc(len(x.meters)):""}</span></div>`:"";
  const mn=S.month&&S.month.k?new Date(+S.month.k.slice(0,4),+S.month.k.slice(5,7)-1,1).toLocaleDateString(L.loc,{month:"long"}):"";
  const stats=row(mn,S.month)+row(S.year&&S.year.k||"",S.year)+row(L.filAll,S.all);
  low.filter(sp=>sp!==worst).slice(0,5).forEach(sp=>{h+=`<div class="fl">${dot(sp.color)}<div class="grow"><b>${esc(lbl(sp.material,sp.name))}</b> <small>· ${esc(slotLabel(sp.slot))}</small></div>${right(sp)}</div>`});
@@ -1607,13 +1608,13 @@ function renderFil(){const box=$("fil"),d=filData,byId={};d.spools.forEach(sp=>b
  const p=d.prints||{};h+=`<div class="sec rechead" style="margin-top:16px"><span>${esc(L.filStats)}</span><select id="filper">${opts.map(([v,t])=>`<option value="${esc(v)}" ${v===d.period?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
   <div class="kv"><span>${esc(L.filPrints)}</span><span>${n0(p.n||0)} (${n0(p.ok||0)} ${esc(L.filOk)}, ${n0(p.failed||0)} ${esc(L.filFail)})</span></div>
   <div class="kv"><span>${esc(L.filHours)}</span><span>${esc(fmtMin(Math.round((p.secs||0)/60)))}</span></div>
-  <div class="kv"><span>${esc(L.filUsed)}</span><span>${esc(kg(p.grams||0))}</span></div>`;
+  <div class="kv"><span>${esc(L.filUsed)}</span><span>${esc(kg(p.grams||0))}${p.meters?" · "+esc(len(p.meters)):""}</span></div>`;
  const ch=[...d.chart].reverse();if(ch.length){const mx=Math.max(...ch.map(m=>m.g||0),1);
   const lab=k=>k.length===10?String(+k.slice(8)):`${k.slice(5,7)}/${k.slice(2,4)}`;
   h+=`<div class="auto" style="margin-top:10px">${esc(d.period.length===7?L.filDay:L.filMonth)}</div><div class="bars">${ch.map(m=>`<div style="height:${Math.max(2,Math.round(80*(m.g||0)/mx))}px">${ch.length<=14?`<b>${esc(kg(m.g))}</b>`:""}<span>${esc(lab(m.k))}</span></div>`).join("")}</div><div style="height:16px"></div>`}
- if(d.materials.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByMat)}</div>`+d.materials.map(m=>`<div class="kv"><span>${esc(m.material||"?")}</span><span>${esc(kg(m.g))}</span></div>`).join("")}
- if(d.colors.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByCol)}</div>`+d.colors.map(c=>`<div class="fl" style="padding:4px 0">${dot(c.color)}<div class="grow">${esc(c.material||"?")} <small>#${esc(c.color||"")}</small></div><span>${esc(kg(c.g))}</span></div>`).join("")}
- if(d.recent.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filRecent)}</div>`+d.recent.map(r=>`<div class="kv"><span>${esc(r.job||"?")} <small class="auto">${esc(dt(r.start,{day:"numeric",month:"numeric"}))}${r.result==="failed"?" · "+esc(L.filFail)+" "+n0(r.progress||0)+" %":""}</small></span><span title="${esc(r.source==="file"?L.filSrcFile:r.source==="ams"?L.filSrcAms:"")}">${r.grams!=null?esc(kg(r.grams)):"…"}</span></div>`).join("")}
+ if(d.materials.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByMat)}</div>`+d.materials.map(m=>`<div class="kv"><span>${esc(m.material||"?")}</span><span>${esc(kg(m.g))}${m.m?" · "+esc(len(m.m)):""}</span></div>`).join("")}
+ if(d.colors.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByCol)}</div>`+d.colors.map(c=>`<div class="fl" style="padding:4px 0">${dot(c.color)}<div class="grow">${esc(c.material||"?")} <small>#${esc(c.color||"")}</small></div><span>${esc(kg(c.g))}${c.m?" · "+esc(len(c.m)):""}</span></div>`).join("")}
+ if(d.recent.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filRecent)}</div>`+d.recent.map(r=>`<div class="kv"><span>${esc(r.job||"?")} <small class="auto">${esc(dt(r.start,{day:"numeric",month:"numeric"}))}${r.result==="failed"?" · "+esc(L.filFail)+" "+n0(r.progress||0)+" %":""}</small></span><span title="${esc(r.source==="file"?L.filSrcFile:r.source==="ams"?L.filSrcAms:"")}">${r.grams!=null?esc(kg(r.grams))+(r.m?" · "+esc(len(r.m)):""):"…"}</span></div>`).join("")}
  const foc=document.activeElement&&document.activeElement.id==="filq",pos=foc?document.activeElement.selectionStart:0;
  box.innerHTML=h;if(foc){const q=$("filq");q.focus();q.setSelectionRange(pos,pos)}}
 let filqT=null;
@@ -2357,6 +2358,17 @@ def chip_id(uuid):
     return u if re.fullmatch(r"[0-9A-F]{16,64}", u) and u.strip("0") else None
 
 
+DENSITY = {"PLA": 1.24, "PETG": 1.27, "PET": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "PA": 1.14,
+           "PAHT": 1.14, "PC": 1.20, "PVA": 1.23, "HIPS": 1.04, "PPS": 1.35}
+
+
+def grams_to_m(grams, material):
+    """Länge aus Gewicht bei 1,75 mm Filament (Querschnitt 2,405 mm² -> 2,405 cm³ pro Meter)."""
+    m = str(material or "").upper()
+    d = next((v for k, v in sorted(DENSITY.items(), key=lambda x: -len(x[0])) if m.startswith(k)), 1.24)
+    return grams / (2.405 * d) if grams else 0.0
+
+
 def parse_slice_info(data):
     """Aus einer .gcode.3mf: [{type, color, idx, grams}] laut Bambu Studio."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -2368,8 +2380,12 @@ def parse_slice_info(data):
         except ValueError:
             continue
         if g > 0:
+            try:
+                m = float(f.get("used_m") or 0) or None
+            except ValueError:
+                m = None
             out.append({"type": (f.get("type") or "").upper(), "color": (f.get("color") or "").lstrip("#").upper()[:6],
-                        "idx": f.get("tray_info_idx") or "", "grams": g})
+                        "idx": f.get("tray_info_idx") or "", "grams": g, "meters": m})
     return out
 
 
@@ -2411,6 +2427,11 @@ class FilamentDB:
                 self.db.execute("ALTER TABLE spools ADD COLUMN size_set INTEGER DEFAULT 0")
             if "emptied" not in scols:
                 self.db.execute("ALTER TABLE spools ADD COLUMN emptied REAL")
+            ucols = {r[1] for r in self.db.execute("PRAGMA table_info(usage)")}
+            if "meters" not in ucols:     # Länge in Metern (aus der Druckdatei, sonst aus dem Gewicht)
+                self.db.execute("ALTER TABLE usage ADD COLUMN meters REAL")
+            for r in self.db.execute("SELECT id, grams, material FROM usage WHERE meters IS NULL").fetchall():
+                self.db.execute("UPDATE usage SET meters=? WHERE id=?", (round(grams_to_m(r[1], r[2]), 2), r[0]))
         self._seen = {}          # Schreibbremse: letzter Stand je Spule
         self.open_print = None   # (id, task_id) des laufenden Drucks
         row = self.db.execute("SELECT id, task_id FROM prints WHERE end IS NULL ORDER BY id DESC LIMIT 1").fetchone()
@@ -2585,7 +2606,8 @@ class FilamentDB:
                     if g <= 0:
                         continue
                     sp = self._match(it, slots)
-                    self._book(pid, sp, it["type"], it["color"], g, start_g=start_g)
+                    mtr = it["meters"] * factor if it.get("meters") else None
+                    self._book(pid, sp, it["type"], it["color"], g, start_g=start_g, meters=mtr)
                     total += g
             else:                                        # Rückfall: AMS-Rest vorher/nachher
                 source = "ams"
@@ -2614,9 +2636,10 @@ class FilamentDB:
                 return hits[0]
         return None
 
-    def _book(self, pid, sp, material, color, g, adjust=True, start_g=None):
-        self.db.execute("INSERT INTO usage(print_id,spool_id,material,color,grams,ts) VALUES(?,?,?,?,?,?)",
-                        (pid, sp["id"] if sp else None, material, color, g, time.time()))
+    def _book(self, pid, sp, material, color, g, adjust=True, start_g=None, meters=None):
+        mtr = round(meters if meters else grams_to_m(g, material), 2)
+        self.db.execute("INSERT INTO usage(print_id,spool_id,material,color,grams,ts,meters) VALUES(?,?,?,?,?,?,?)",
+                        (pid, sp["id"] if sp else None, material, color, g, time.time(), mtr))
         if sp:
             sp = self.db.execute("SELECT * FROM spools WHERE id=?", (sp["id"],)).fetchone()   # aktueller Stand
             rg = sp["remain_g"]
@@ -2719,9 +2742,12 @@ class FilamentDB:
             else:                          # die Tage dieses Monats
                 chart = q(f"SELECT strftime('%Y-%m-%d', ts, 'unixepoch', ?) k, SUM(grams) g FROM usage {uw} GROUP BY k "
                           "ORDER BY k DESC", (mod,) + ua)
-            materials = q(f"SELECT material, SUM(grams) g FROM usage {uw} GROUP BY material ORDER BY g DESC", ua)
-            colors = q(f"SELECT material, color, SUM(grams) g FROM usage {uw} GROUP BY material, color ORDER BY g DESC LIMIT 12", ua)
-            recent = q(f"SELECT job, start, end, result, progress, grams, source FROM prints WHERE end IS NOT NULL {pw} "
+            prints["meters"] = q(f"SELECT SUM(meters) m FROM usage {uw}", ua)[0]["m"]
+            materials = q(f"SELECT material, SUM(grams) g, SUM(meters) m FROM usage {uw} GROUP BY material ORDER BY g DESC", ua)
+            colors = q(f"SELECT material, color, SUM(grams) g, SUM(meters) m FROM usage {uw} GROUP BY material, color "
+                       "ORDER BY g DESC LIMIT 12", ua)
+            recent = q(f"SELECT job, start, end, result, progress, grams, source, "
+                       f"(SELECT SUM(meters) FROM usage u WHERE u.print_id=prints.id) m FROM prints WHERE end IS NOT NULL {pw} "
                        "ORDER BY start DESC LIMIT 15", ua)
             years = [r["y"] for r in q("SELECT DISTINCT strftime('%Y', start, 'unixepoch', ?) y FROM prints "
                                         "WHERE end IS NOT NULL ORDER BY y DESC", (mod,))]
@@ -2733,8 +2759,11 @@ class FilamentDB:
                                "SUM(end-start) secs, SUM(grams) grams FROM prints WHERE end IS NOT NULL "
                                "AND strftime(?, start, 'unixepoch', ?) = strftime(?, 'now', ?)",
                                (f, mod, f, mod, f, mod))[0]
+                summ[name]["meters"] = q("SELECT SUM(meters) m FROM usage WHERE strftime(?, ts, 'unixepoch', ?) = "
+                                         "strftime(?, 'now', ?)", (f, mod, f, mod))[0]["m"]
             summ["all"] = q("SELECT COUNT(*) n, SUM(result='failed') failed, SUM(end-start) secs, SUM(grams) grams "
                             "FROM prints WHERE end IS NOT NULL")[0]
+            summ["all"]["meters"] = q("SELECT SUM(meters) m FROM usage")[0]["m"]
         return {"spools": spools, "prints": prints, "chart": chart, "materials": materials, "colors": colors,
                 "recent": recent, "period": period, "years": years, "months": months, "summary": summ}
 
