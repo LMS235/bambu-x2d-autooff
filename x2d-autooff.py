@@ -1251,7 +1251,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 4px}.bars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;position:relative}
 .bars span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}.bars b{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px;font-weight:400;color:var(--mut)}
 .kv{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}
-.rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec,#btnFil{padding:5px 12px;font-size:14px}
+.rechead{display:flex;justify-content:space-between;align-items:center;gap:8px}#btnRec,#btnFil,.hidebtn{padding:5px 12px;font-size:14px}
 .rg{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.rg:first-child{border-top:0}
 .rg img,.rg .noimg{width:96px;height:54px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
 .rg .tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--warn);color:var(--warn);border-radius:10px;font-size:11px}
@@ -1298,8 +1298,8 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 <div class="card"><div class="auto" style="margin-bottom:6px" data-t="details">Details</div><div id="details"></div></div>
 <div class="card"><div class="auto" id="amsinfo" style="margin-bottom:8px">AMS</div><div class="trays" id="trays"></div>
 <div id="extbox" style="display:none"><div class="auto" style="margin:14px 0 8px" data-t="extspool">Externe Spule</div><div class="trays" id="ext"></div></div></div>
-<div class="card" id="filcard" style="display:none"><div class="rechead"><span class="auto" data-t="fil">Filament</span><button id="btnFil" data-t="recShow">Anzeigen</button></div><div id="fil"></div></div>
-<div class="card" id="reccard" style="display:none"><div class="rechead"><span class="auto" data-t="recs">Aufnahmen</span><button id="btnRec" data-t="recShow">Anzeigen</button></div><div id="recs"></div></div>
+<div class="card" id="filcard" style="display:none"><div class="rechead"><span class="auto" data-t="fil">Filament</span><span><button id="btnFilHide" class="hidebtn" data-t="collapse" style="display:none">Einklappen</button> <button id="btnFil" data-t="recShow">Anzeigen</button></span></div><div id="fil"></div></div>
+<div class="card" id="reccard" style="display:none"><div class="rechead"><span class="auto" data-t="recs">Aufnahmen</span><span><button id="btnRecHide" class="hidebtn" data-t="collapse" style="display:none">Einklappen</button> <button id="btnRec" data-t="recShow">Anzeigen</button></span></div><div id="recs"></div></div>
 <div id="tlall" style="display:none"><div class="tlbox2"><div class="rechead"><b data-t="tlAllT">Alle Zeitraffer</b><button id="tlclose">✕</button></div>
 <input type="search" id="tlq" autocomplete="off"><div class="auto" id="tlcount"></div><div id="tlallList"></div></div></div>
 <div id="player" style="display:none"><div class="pbox"><button id="pclose" aria-label="close">✕</button><div class="pv"><video id="pv0" playsinline preload="auto"></video><video id="pv1" playsinline preload="auto"></video></div>
@@ -1316,7 +1316,7 @@ const col=c=>/^[0-9A-Fa-f]{6}$/.test(c||"")?c:"888888";
 const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
-  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",slot:"Fach",fil:"Filament",filNow:"Im Drucker",filStock:"Bestand",filStats:"Statistik",filShelf:"Regal",filEmptyN:"leere Spulen ausgetragen",
+  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",collapse:"Einklappen",slot:"Fach",fil:"Filament",filNow:"Im Drucker",filStock:"Bestand",filStats:"Statistik",filShelf:"Regal",filEmptyN:"leere Spulen ausgetragen",
   filChip:"Chip – läuft automatisch",filNoRoll:"ohne Chip – Rolle nicht eingetragen",filNewRoll:"Neue Rolle eintragen",filNewRoll2:"Neue Rolle",filSize:"Rollengröße",filEmptyList:"Leere Rollen",filUsedSp:"verbraucht",filEmptied:"ausgetragen",filRestore:"zurückholen",filNewQ:"Gewicht der neuen Rolle in Gramm:",
   filRemainQ:"Restmenge in Gramm:",filEdit:"Rest ändern",filEmpty:"leer",filEmptyQ:"Diese Spule als leer austragen?",filCalcT:"mitgerechnet aus den Druckdateien",
   filSlotEmpty:"leer",filExt:"Extern",filSeen:"zuletzt gesehen",filNone:"Noch keine Spulen erfasst.",filPrints:"Drucke",filOk:"fertig",filFail:"abgebrochen",
@@ -1339,7 +1339,7 @@ const I={
   rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler",
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
-  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",slot:"slot",fil:"Filament",filNow:"In the printer",filStock:"Stock",filStats:"Statistics",filShelf:"Shelf",filEmptyN:"empty spools removed",
+  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",collapse:"Collapse",slot:"slot",fil:"Filament",filNow:"In the printer",filStock:"Stock",filStats:"Statistics",filShelf:"Shelf",filEmptyN:"empty spools removed",
   filChip:"chip – tracked automatically",filNoRoll:"no chip – roll not registered",filNewRoll:"Register new roll",filNewRoll2:"New roll",filSize:"Roll size",filEmptyList:"Empty rolls",filUsedSp:"used",filEmptied:"removed",filRestore:"restore",filNewQ:"Weight of the new roll in grams:",
   filRemainQ:"Remaining amount in grams:",filEdit:"Edit amount",filEmpty:"empty",filEmptyQ:"Mark this spool as empty?",filCalcT:"calculated from the print files",
   filSlotEmpty:"empty",filExt:"External",filSeen:"last seen",filNone:"No spools recorded yet.",filPrints:"Prints",filOk:"finished",filFail:"cancelled",
@@ -1534,7 +1534,8 @@ $("tlq").addEventListener("input",()=>{clearTimeout(tlqT);tlqT=setTimeout(filter
 const closeTlAll=()=>{$("tlall").style.display="none";$("tlallList").innerHTML=""};
 $("tlall").addEventListener("click",ev=>{if(ev.target.id==="tlall"||ev.target.id==="tlclose"){closeTlAll();return}
  const r=ev.target.closest("[data-play]");if(r){ev.preventDefault();playParts([{src:r.dataset.play,dur:60,real:false}],r.dataset.name,0)}});
-$("btnRec").onclick=loadRecs;
+$("btnRec").onclick=()=>{$("btnRecHide").style.display="";loadRecs()};
+$("btnRecHide").onclick=()=>{$("recs").innerHTML="";$("btnRecHide").style.display="none";$("btnRec").textContent=L.recShow};
 let filData=null,filPeriod="all";
 const kg=g=>g==null?"–":(g>=1000?(g/1000).toLocaleString(L.loc,{maximumFractionDigits:2})+" kg":Math.round(g)+" g");
 const slotLabel=k=>{if(!k)return L.filShelf;const m=/^A(\d+)-(\d+)$/.exec(k);return m?`AMS ${+m[1]+1} · ${L.slot||"Fach"} ${+m[2]+1}`:L.filExt};
@@ -1579,7 +1580,8 @@ async function loadFil(){const box=$("fil");box.innerHTML=`<div class="auto">…
  if(d.colors.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filByCol)}</div>`+d.colors.map(c=>`<div class="fl" style="padding:4px 0">${dot(c.color)}<div class="grow">${esc(c.material||"?")} <small>#${esc(c.color||"")}</small></div><span>${esc(kg(c.g))}</span></div>`).join("")}
  if(d.recent.length){h+=`<div class="auto" style="margin-top:10px">${esc(L.filRecent)}</div>`+d.recent.map(r=>`<div class="kv"><span>${esc(r.job||"?")} <small class="auto">${esc(dt(r.start,{day:"numeric",month:"numeric"}))}${r.result==="failed"?" · "+esc(L.filFail)+" "+n0(r.progress||0)+" %":""}</small></span><span title="${esc(r.source==="file"?L.filSrcFile:r.source==="ams"?L.filSrcAms:"")}">${r.grams!=null?esc(kg(r.grams)):"…"}</span></div>`).join("")}
  box.innerHTML=h}
-$("btnFil").onclick=loadFil;
+$("btnFil").onclick=()=>{$("btnFilHide").style.display="";loadFil()};
+$("btnFilHide").onclick=()=>{$("fil").innerHTML="";$("btnFilHide").style.display="none";$("btnFil").textContent=L.recShow};
 $("fil").addEventListener("change",ev=>{if(ev.target.id==="filper"){filPeriod=ev.target.value;loadFil();return}
  const sel=ev.target.closest("select[data-fsize]");if(sel)filPost(`api/filament/size/${n0(sel.dataset.fsize)}?g=${n0(sel.value)}`)});
 async function filPost(url){try{const r=await fetch(url+(url.includes("?")?"&":"?")+"lang="+lang,{method:"POST",headers:{"X-Requested-With":"x2d"}});const d=await r.json();
