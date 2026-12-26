@@ -1,5 +1,7 @@
 # Bambu Lab X2D Auto-Off
 
+**Sicheres Abschalten – dazu Live-Dashboard, Filament-Datenbank, Zeitraffer & Aufnahmen, NAS-Backup.**
+
 Einen **Bambu Lab X2D** im lokalen Netz überwachen und steuern:
 
 - **Sicheres automatisches Abschalten** über eine **Tasmota-Steckdose** nach dem Druck – erst wenn der Drucker abgekühlt ist und wirklich nichts mehr tut, nie während eines Firmware-Updates oder einer AMS-Trocknung; „Nach diesem Druck anlassen“ setzt es einmal aus

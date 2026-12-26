@@ -1,5 +1,7 @@
 # Bambu Lab X2D Auto-Off
 
+**Safe auto power-off – plus live dashboard, filament database, timelapses & recordings, NAS backup.**
+
 Monitor and control a **Bambu Lab X2D** 3D printer from your local network:
 
 - **Safe automatic power-off** via a **Tasmota smart plug** after printing – only once the printer has cooled down and is really idle, never during firmware updates or AMS drying; *keep on after this print* skips it once
