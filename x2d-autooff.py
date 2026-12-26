@@ -613,8 +613,10 @@ class Printer:
                 dt_ = to_int(unit.get("dry_time"), 0)
                 dry_times.append(dt_)
                 if dt_ > 0 and drying is None:
-                    drying = {"min": dt_, "temp": to_int(unit.get("dry_temperature"), 0) or None,
-                              "filament": str(unit.get("dry_filament") or "")[:20]}
+                    ds = unit.get("dry_setting") if isinstance(unit.get("dry_setting"), dict) else {}
+                    drying = {"min": dt_,
+                              "temp": to_int(ds.get("dry_temperature", unit.get("dry_temperature")), 0) or None,
+                              "filament": str(ds.get("dry_filament") or unit.get("dry_filament") or "")[:20]}
 
             trays = []
             for unit in (p.get("ams", {}) or {}).get("ams", []) or []:
