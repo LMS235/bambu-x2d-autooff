@@ -608,9 +608,13 @@ class Printer:
             if top_target is not None:
                 nozzle_targets.append(top_target)
 
-            dry_times = []
+            dry_times, drying = [], None
             for unit in (p.get("ams", {}) or {}).get("ams", []) or []:
-                dry_times.append(to_int(unit.get("dry_time"), 0))
+                dt_ = to_int(unit.get("dry_time"), 0)
+                dry_times.append(dt_)
+                if dt_ > 0 and drying is None:
+                    drying = {"min": dt_, "temp": to_int(unit.get("dry_temperature"), 0) or None,
+                              "filament": str(unit.get("dry_filament") or "")[:20]}
 
             trays = []
             for unit in (p.get("ams", {}) or {}).get("ams", []) or []:
@@ -690,6 +694,7 @@ class Printer:
                 "upgrade_status": up.get("status") if up else None,
                 "upload_status": upl.get("status") if upl else None,
                 "dry_times": dry_times,
+                "drying": drying,
                 "job": p.get("subtask_name") or "-",
                 "task_id": str(p.get("task_id") or p.get("job_id") or "") or None,
                 "trays": trays,
@@ -1285,7 +1290,7 @@ const col=c=>/^[0-9A-Fa-f]{6}$/.test(c||"")?c:"888888";
 const n0=v=>Number.isFinite(+v)?+v:null;
 const I={
  de:{loc:"de-DE",plug:"Steckdose",on:"Einschalten",off:"Ausschalten",errors:"Meldungen des Druckers",progress:"Fortschritt",layer:"Schicht",
-  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
+  remaining:"Restzeit",eta:"Fertig um",details:"Details",extspool:"Externe Spule",drying:"trocknet",left:"noch",recs:"Aufnahmen",recShow:"Anzeigen",recReload:"Aktualisieren",recLoading:"Lese USB-Stick …",recErr:"USB-Stick nicht lesbar",recNone:"Keine Aufnahmen auf dem USB-Stick.",
   recKeep:"Volle Aufnahmen der letzten {n} Drucke bleiben, ältere werden gelöscht.",recKeepDry:"Testmodus: Es wird nichts gelöscht, das Log zeigt nur, was weg würde.",recNoClean:"Aufräumen ist aus.",
   recParts:"Teile",recPlayAll:"Ganzen Druck abspielen",recPart:"Teil",recUntil:"bis",recDel:"wird gelöscht",recDelDry:"würde gelöscht",recPlay:"Abspielen",recTl:"Zeitraffer",tlNewer:"Neuere",tlOlder:"Ältere",tlOf:"von",tlAll:"Alle anzeigen",tlAllT:"Alle Zeitraffer",tlSearch:"Suchen: Name, Datum (z. B. Brick, 05.12., Samstag)",tlNone:"Nichts gefunden.",recBackup:"Backup",recBackupFiles:"Dateien gesichert",recBackupLast:"zuletzt geprüft",recBackupNoTarget:"Ziel nicht erreichbar (NAS aus?) – nächster Versuch",recBackupErr:"letzter Versuch fehlgeschlagen (siehe Log)",recFull:"Volle Aufnahmen",
   recNoTl:"Keine Zeitraffer auf dem USB-Stick. Beim Senden in Bambu Studio (Symbol neben „Zeitraffer“) oder in Bambu Handy „Extern“ als Ziel wählen – ist der Stick voll, landen sie sonst intern.",last:"zuletzt",rst:"↺",rstT:"Zurücksetzen: gemerkten Wert verwerfen (z. B. nach einem Refill mit alten Chips)",rstQ:"Gemerkten Restwert dieser Spule verwerfen? Danach gilt wieder der Wert des Druckers.",lastT:"Letzter bekannter Wert – das AMS schätzt neu, sobald die Spule wieder läuft",connected:"Drucker verbunden",unreach:"Drucker nicht erreichbar",
@@ -1303,7 +1308,7 @@ const I={
   rh:"% rF",empty:"leer",extshort:"extern",slotw:"Slot",light_t:"Hell",dark_t:"Dunkel",refresh_t:"Jetzt aktualisieren",auto_t:"Automatisch (wie Gerät)",confirm:"Drucker wirklich ausschalten? (nur wenn alles ruhig ist)",error:"Fehler",
   keep:"Nach diesem Druck anlassen",keepOff:"Doch automatisch ausschalten",keepT:"Einmalig: Die Steckdose bleibt nach diesem Druck an, z. B. wenn gleich der nächste Druck folgt."},
  en:{loc:"en-GB",plug:"Smart plug",on:"Switch on",off:"Switch off",errors:"Printer messages",progress:"Progress",layer:"Layer",
-  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
+  remaining:"Remaining",eta:"Finished at",details:"Details",extspool:"External spool",drying:"drying",left:"remaining",recs:"Recordings",recShow:"Show",recReload:"Reload",recLoading:"Reading USB stick …",recErr:"USB stick not readable",recNone:"No recordings on the USB stick.",
   recKeep:"Full recordings of the last {n} prints are kept, older ones are deleted.",recKeepDry:"Test mode: nothing is deleted, the log only shows what would go.",recNoClean:"Cleanup is off.",
   recParts:"parts",recPlayAll:"Play whole print",recPart:"Part",recUntil:"until",recDel:"will be deleted",recDelDry:"would be deleted",recPlay:"Play",recTl:"Timelapse",tlNewer:"Newer",tlOlder:"Older",tlOf:"of",tlAll:"Show all",tlAllT:"All timelapses",tlSearch:"Search: name, date (e.g. Brick, 12/05, Saturday)",tlNone:"Nothing found.",recBackup:"Backup",recBackupFiles:"files backed up",recBackupLast:"last checked",recBackupNoTarget:"target not reachable (NAS off?) – next try",recBackupErr:"last attempt failed (see log)",recFull:"Full recordings",
   recNoTl:"No timelapses on the USB stick. When sending from Bambu Studio (icon next to “Timelapse”) or Bambu Handy, choose “External” as target – if the stick is full they go to internal storage.",last:"last",rst:"↺",rstT:"Reset: discard the stored value (e.g. after a refill with old tags)",rstQ:"Discard the stored remaining value of this spool? The printer's value applies again afterwards.",lastT:"Last known value – the AMS estimates again once the spool is used",connected:"Printer connected",unreach:"Printer not reachable",
@@ -1398,7 +1403,8 @@ function render(d){
  const pills=Object.keys(L.ain).filter(k=>ai[k]!=null).map(k=>`<span class="pill ${ai[k]?"on":"off"}">${esc(L.ain[k])} ${ai[k]?L.lon:L.loff}</span>`).join("");
  $("details").innerHTML=R.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><span style="text-align:right">${esc(b)}</span></div>`).join("")
   +(pills?`<div class="row" style="display:block"><span>${esc(L.ai)}${sens?` · ${esc(L.sens)} ${esc(sens)}`:""}</span><div class="pills">${pills}</div></div>`:"");
- $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"");
+ $("amsinfo").textContent="AMS"+(s.ams_temp?` · ${s.ams_temp} °C`:"")+(s.ams_humidity?` · ${s.ams_humidity} ${L.rh}`:"")
+  +(s.drying?` · ${L.drying}${s.drying.filament?" "+s.drying.filament:""}${s.drying.temp?" "+n0(s.drying.temp)+" °C":""} · ${L.left} ${fmtMin(n0(s.drying.min))}`:"");
  const tile=(t,on,badge)=>{const r=n0(t.remain);return `<div class="tray ${on?"now":""}">${badge?`<span class="badge">${esc(badge)}</span>`:""}<div class="chip" style="background:${t.type?"#"+col(t.color):"transparent"}"></div>${esc(t.type||L.empty)}<br><small>${esc(t.name)}</small>${(t.type&&r!=null&&r>=1&&r<=100)?`<div class="rem"><div style="width:${r}%"></div></div><small${t.remain_cached?` title="${esc(L.lastT)}"`:""}>${t.remain_cached?esc(L.last)+" ":""}${r}&nbsp;%</small>${t.remain_cached&&t.ams!=null?`<button class="rst" data-ams="${n0(t.ams)}" data-slot="${n0(t.slot)}" title="${esc(L.rstT)}">${esc(L.rst)}</button>`:""}`:""}</div>`};
  // Markierung je Düse: L/R = in dieser Düse geladen, grüner Rahmen = druckt gerade (nur während eines Drucks)
  const marks=(src,ams,slot)=>{const ls=(s.loaded||[]).filter(l=>l.src===src&&l.slot===slot&&(src==="ext"||l.ams===ams));
