@@ -1245,10 +1245,12 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;line-height:1.5;border:1px solid var(--line)}
 .pill.on{border-color:var(--acc);color:var(--acc)}.pill.off{color:var(--mut)}
 .fl{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.fl .chip{width:20px;height:20px;margin:0;flex:none;box-shadow:inset 0 0 0 1px var(--line)}
-.fl .grow{flex:1;min-width:0}.fl select{padding:2px 4px;font-size:12px;border-radius:6px;background:var(--card);color:var(--fg);border:1px solid var(--line);margin-left:4px}
+.fl .grow{flex:1;min-width:0}.fl .grow>small{white-space:nowrap}.fl select{padding:2px 4px;font-size:12px;border-radius:6px;background:var(--card);color:var(--fg);border:1px solid var(--line);margin-left:4px}
 .amp{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}.ampc{width:12px;flex:none;display:flex}
-.qty{width:74px;flex:none;text-align:right;line-height:1.15}.qty b{display:block;font-size:15px}.qty small{font-size:11px}
-.ftools select{min-width:0;max-width:45%}@media(max-width:520px){.qty{width:58px}.qty b{font-size:14px}.fl{gap:8px}}
+.qty{width:150px;flex:none;line-height:1.2}.qty b{font-size:15px}.qty small{font-size:12px;color:var(--mut)}
+.qbar{height:5px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}.qbar i{display:block;height:100%;border-radius:3px}
+.qbar i.g{background:#3fae5c}.qbar i.y{background:#e0b23c}.qbar i.r{background:#d9534f}
+.ftools select{min-width:0;max-width:45%}@media(max-width:520px){.qty{width:104px}.qty b{font-size:14px}.qty small{font-size:11px}.fl{gap:8px}}
 .fctl{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px}.fctl select,.fctl button{margin-left:0!important}.amp.g{background:#3fae5c}.amp.y{background:#e0b23c}.amp.r{background:#d9534f}
 .nr{display:flex;align-items:center;gap:2px}.emptyl{margin-top:8px}.emptyl summary{cursor:pointer}.fl small{color:var(--mut)}.fl button{padding:3px 9px;font-size:12px;margin-left:4px}
 .bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 4px}.bars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;position:relative}
@@ -1561,7 +1563,10 @@ const dot=c=>`<div class="chip" style="background:${c?"#"+col(c):"transparent"}"
 const lbl=(m,n)=>{m=m||"";n=n||"";return n&&n.toUpperCase().startsWith(m.toUpperCase())?n:(m+(n?" "+n:""))};
 const pc=sp=>sp.remain_g!=null&&sp.weight_g?Math.round(100*sp.remain_g/sp.weight_g):null;
 const amp=sp=>{const p=pc(sp);if(p==null)return"";const c=p>50?"g":p>25?"y":"r";return `<span class="amp ${c}" title="${p} %"></span>`};
-const right=sp=>`<div class="qty">${sp&&sp.remain_g!=null?`<b>${n0(Math.round(sp.remain_g))} g</b><small>${pc(sp)!=null?pc(sp)+" %":""}</small>`:"<small>–</small>"}</div><span class="ampc">${sp?amp(sp):""}</span>`;
+const right=sp=>{if(!sp||sp.remain_g==null)return `<div class="qty"><small>–</small></div><span class="ampc"></span>`;
+ const p=pc(sp),c=p==null?"":p>50?"g":p>25?"y":"r";
+ return `<div class="qty" title="${p!=null?p+" %":""}"><div><b>${n0(Math.round(sp.remain_g))} g</b>${sp.weight_g?`<small> / ${n0(Math.round(sp.weight_g))} g</small>`:""}</div>
+  ${p!=null?`<div class="qbar"><i class="${c}" style="width:${Math.max(2,Math.min(100,p))}%"></i></div>`:""}</div><span class="ampc">${amp(sp)}</span>`};
 function renderFilSummary(){const d=filData,live=d.spools.filter(sp=>sp.status!=="empty");
  const tot=live.reduce((a,sp)=>a+(sp.remain_g||0),0),low=live.filter(sp=>pc(sp)!=null&&pc(sp)<=50).sort((a,b)=>pc(a)-pc(b));
  const worst=live.filter(sp=>pc(sp)!=null).sort((a,b)=>pc(a)-pc(b))[0];
